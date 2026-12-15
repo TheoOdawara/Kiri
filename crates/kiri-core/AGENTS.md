@@ -13,8 +13,7 @@ src/
 ├── session/
 │   ├── mod.rs                 Engine, Session, PromptError, and the state a session shares with its turn
 │   ├── turn.rs                Turn and TurnEvent, what a client receives
-│   ├── conversation.rs        Message and Role
-│   └── id.rs                  UUIDv7
+│   └── conversation.rs        Message and Role
 ├── agent/
 │   ├── mod.rs                 run_turn: prompt, provider, and the turn's end
 │   └── batching.rs            provider events into batches of about 10 ms, sent as ACP session updates
