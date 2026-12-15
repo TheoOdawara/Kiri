@@ -1,0 +1,7 @@
+disallowed-methods = [
+    { path = "std::env::var", reason = "read the environment only in kiri-core's env.rs" },
+    { path = "std::env::var_os", reason = "read the environment only in kiri-core's env.rs" },
+    { path = "std::env::vars", reason = "read the environment only in kiri-core's env.rs" },
+    { path = "std::env::vars_os", reason = "read the environment only in kiri-core's env.rs" },
+    { path = "std::env::home_dir", reason = "read the environment only in kiri-core's env.rs" },
+]

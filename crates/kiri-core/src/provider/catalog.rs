@@ -1,13 +1,13 @@
 //! The catalog of well-known models and their reasoning settings.
 
-use serde_json::{Map, Value, json};
-
-use crate::env::ConfigError;
+use serde_json::{Value, json};
 
 /// How a model's request body switches thinking on or off.
 #[derive(Clone, Copy)]
 pub(crate) enum ThinkingFormat {
+    /// `"thinking": {"type": "enabled"}` or `"disabled"`.
     ThinkingType,
+    /// `"enable_thinking": true` or `false`.
     EnableThinking,
 }
 
@@ -24,15 +24,19 @@ impl ThinkingFormat {
     }
 }
 
+/// The body key that carries a reasoning effort.
+pub(crate) const EFFORT_KEY: &str = "reasoning_effort";
+
 /// A family of models and the reasoning settings Kiri sends them.
 pub(crate) struct CatalogEntry {
     ids: &'static [&'static str],
+    /// The efforts the model accepts, empty when it has no effort setting.
     pub(crate) efforts: &'static [&'static str],
+    /// How the model switches thinking, if it can.
     pub(crate) thinking: Option<ThinkingFormat>,
+    /// Whether earlier reasoning goes back to the model with the conversation.
     pub(crate) replays_reasoning: bool,
 }
-
-const EFFORT_KEY: &str = "reasoning_effort";
 
 static CATALOG: [CatalogEntry; 5] = [
     CatalogEntry {
@@ -70,43 +74,6 @@ static CATALOG: [CatalogEntry; 5] = [
 /// The catalog entry of a model, matched by its exact ID.
 pub(crate) fn find(model: &str) -> Option<&'static CatalogEntry> {
     CATALOG.iter().find(|entry| entry.ids.contains(&model))
-}
-
-/// The body entries the catalog sends for the effort and thinking settings, and whether the model's reasoning is
-/// replayed.
-pub(crate) fn settings(
-    model: &str,
-    effort: Option<String>,
-    thinking: Option<bool>,
-) -> Result<(Map<String, Value>, bool), ConfigError> {
-    let Some(entry) = find(model) else {
-        if effort.is_some() || thinking.is_some() {
-            return Err(ConfigError::NotInCatalog(model.to_owned()));
-        }
-        return Ok((Map::new(), false));
-    };
-    let mut settings = Map::new();
-    if let Some(effort) = effort {
-        if entry.efforts.is_empty() {
-            return Err(ConfigError::NoEffortSetting(model.to_owned()));
-        }
-        if !entry.efforts.contains(&effort.as_str()) {
-            return Err(ConfigError::UnacceptedEffort {
-                model: model.to_owned(),
-                accepted: entry.efforts.join(", "),
-                got: effort,
-            });
-        }
-        settings.insert(EFFORT_KEY.to_owned(), Value::String(effort));
-    }
-    if let Some(enabled) = thinking {
-        let Some(format) = entry.thinking else {
-            return Err(ConfigError::NoThinkingSwitch(model.to_owned()));
-        };
-        let (key, value) = format.body_entry(enabled);
-        settings.insert(key.to_owned(), value);
-    }
-    Ok((settings, entry.replays_reasoning))
 }
 
 #[cfg(test)]

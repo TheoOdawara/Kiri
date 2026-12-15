@@ -20,9 +20,12 @@ enum Command {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    if let Err(cause) = kiri_core::logging::start() {
-        eprintln!("{cause}");
-        return ExitCode::FAILURE;
+    match kiri_core::log::start() {
+        Ok(warnings) => warnings.iter().for_each(|warning| eprintln!("{warning}")),
+        Err(cause) => {
+            eprintln!("{cause}");
+            return ExitCode::FAILURE;
+        }
     }
     let runtime =
         tokio::runtime::Runtime::new().expect("the OS provides threads and an event queue");

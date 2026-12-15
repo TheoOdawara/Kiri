@@ -1,10 +1,14 @@
 //! Kiri's engine: sessions, the agent loop, providers, and the ACP server for IDEs.
 
 #![warn(missing_docs)]
+#![deny(clippy::print_stdout, clippy::print_stderr)]
 
 mod agent;
 mod env;
-pub mod logging;
+mod home;
+pub mod log;
 pub mod protocol;
 mod provider;
 pub mod session;
+
+pub use home::HomeError;

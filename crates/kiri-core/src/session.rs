@@ -56,7 +56,7 @@ pub struct Engine {
 impl Engine {
     /// Reads the provider's configuration from the environment.
     pub fn from_env() -> Result<Self, ConfigError> {
-        let provider = env::read()
+        let provider = env::provider_config()
             .and_then(OpenAiCompatible::new)
             .inspect_err(|cause| tracing::warn!(%cause, "the configuration is invalid"))?;
         Ok(Self {

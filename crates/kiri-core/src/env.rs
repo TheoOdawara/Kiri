@@ -1,4 +1,4 @@
-//! The provider's configuration, read from the `KIRI_*` environment variables.
+//! The only reader of the environment: the `KIRI_*` variables, validated, and the home directory.
 
 use std::path::PathBuf;
 
@@ -21,12 +21,16 @@ const REQUEST_PARAMS_LIMIT: usize = 65536;
 const RESERVED_BODY_KEYS: [&str; 3] = ["model", "messages", "stream"];
 
 /// The user's home directory, where `~/.kiri` lives.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "this module is the only reader of the environment"
+)]
 pub(crate) fn home_directory() -> Option<PathBuf> {
-    std::env::home_dir()
+    std::env::home_dir().filter(|home| !home.as_os_str().is_empty())
 }
 
 /// The provider's configuration, validated.
-pub(crate) struct Config {
+pub(crate) struct ProviderConfig {
     pub(crate) base_url: String,
     pub(crate) api_key: String,
     pub(crate) model: String,
@@ -34,7 +38,7 @@ pub(crate) struct Config {
     pub(crate) replays_reasoning: bool,
 }
 
-/// Why the environment does not configure a provider; the message is the user's.
+/// Why the engine cannot start from the environment; the message is the user's.
 #[derive(Debug, Error, PartialEq)]
 pub enum ConfigError {
     /// A required variable is unset or empty.
@@ -89,29 +93,31 @@ pub enum ConfigError {
 }
 
 /// Reads and validates the `KIRI_*` variables.
-pub(crate) fn read() -> Result<Config, ConfigError> {
+#[expect(
+    clippy::disallowed_methods,
+    reason = "this module is the only reader of the environment"
+)]
+pub(crate) fn provider_config() -> Result<ProviderConfig, ConfigError> {
     validate(|name| std::env::var(name).ok())
 }
 
-fn validate(lookup: impl Fn(&str) -> Option<String>) -> Result<Config, ConfigError> {
+fn validate(lookup: impl Fn(&str) -> Option<String>) -> Result<ProviderConfig, ConfigError> {
     let required = |name: &'static str| lookup(name).filter(|value| !value.is_empty());
     let (base_url, api_key, model) = (required(BASE_URL), required(API_KEY), required(MODEL));
-    let (Some(base_url), Some(api_key), Some(model)) = (&base_url, &api_key, &model) else {
-        let missing: Vec<&str> = [
-            (BASE_URL, base_url.is_none()),
-            (API_KEY, api_key.is_none()),
-            (MODEL, model.is_none()),
-        ]
-        .into_iter()
-        .filter_map(|(name, is_missing)| is_missing.then_some(name))
-        .collect();
+    let (Some(base_url), Some(api_key), Some(model)) =
+        (base_url.clone(), api_key.clone(), model.clone())
+    else {
+        let missing: Vec<&str> = [(BASE_URL, &base_url), (API_KEY, &api_key), (MODEL, &model)]
+            .into_iter()
+            .filter_map(|(name, value)| value.is_none().then_some(name))
+            .collect();
         return Err(ConfigError::Missing(missing.join(", ")));
     };
     let request_params = lookup(REQUEST_PARAMS);
     for (name, value, limit) in [
-        (BASE_URL, Some(base_url), BASE_URL_LIMIT),
-        (API_KEY, Some(api_key), API_KEY_LIMIT),
-        (MODEL, Some(model), MODEL_LIMIT),
+        (BASE_URL, Some(&base_url), BASE_URL_LIMIT),
+        (API_KEY, Some(&api_key), API_KEY_LIMIT),
+        (MODEL, Some(&model), MODEL_LIMIT),
         (
             REQUEST_PARAMS,
             request_params.as_ref(),
@@ -122,7 +128,7 @@ fn validate(lookup: impl Fn(&str) -> Option<String>) -> Result<Config, ConfigErr
             return Err(ConfigError::TooLong { name, limit });
         }
     }
-    let is_http = Url::parse(base_url).is_ok_and(|url| matches!(url.scheme(), "http" | "https"));
+    let is_http = Url::parse(&base_url).is_ok_and(|url| matches!(url.scheme(), "http" | "https"));
     if !is_http {
         return Err(ConfigError::InvalidBaseUrl);
     }
@@ -144,22 +150,58 @@ fn validate(lookup: impl Fn(&str) -> Option<String>) -> Result<Config, ConfigErr
         None => None,
     };
     let (mut request_params, replays_reasoning) =
-        catalog::settings(model, lookup(REASONING_EFFORT), thinking)?;
+        catalog_settings(&model, lookup(REASONING_EFFORT), thinking)?;
     request_params.extend(pass_through);
-    Ok(Config {
-        base_url: base_url.clone(),
-        api_key: api_key.clone(),
-        model: model.clone(),
+    Ok(ProviderConfig {
+        base_url,
+        api_key,
+        model,
         request_params,
         replays_reasoning,
     })
+}
+
+/// The body entries for the effort and thinking settings, and whether the model's reasoning is replayed.
+fn catalog_settings(
+    model: &str,
+    effort: Option<String>,
+    thinking: Option<bool>,
+) -> Result<(Map<String, Value>, bool), ConfigError> {
+    let Some(entry) = catalog::find(model) else {
+        if effort.is_some() || thinking.is_some() {
+            return Err(ConfigError::NotInCatalog(model.to_owned()));
+        }
+        return Ok((Map::new(), false));
+    };
+    let mut settings = Map::new();
+    if let Some(effort) = effort {
+        if entry.efforts.is_empty() {
+            return Err(ConfigError::NoEffortSetting(model.to_owned()));
+        }
+        if !entry.efforts.contains(&effort.as_str()) {
+            return Err(ConfigError::UnacceptedEffort {
+                model: model.to_owned(),
+                accepted: entry.efforts.join(", "),
+                got: effort,
+            });
+        }
+        settings.insert(catalog::EFFORT_KEY.to_owned(), Value::String(effort));
+    }
+    if let Some(enabled) = thinking {
+        let Some(format) = entry.thinking else {
+            return Err(ConfigError::NoThinkingSwitch(model.to_owned()));
+        };
+        let (key, value) = format.body_entry(enabled);
+        settings.insert(key.to_owned(), value);
+    }
+    Ok((settings, entry.replays_reasoning))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn validated(variables: &[(&str, &str)]) -> Result<Config, ConfigError> {
+    fn validated(variables: &[(&str, &str)]) -> Result<ProviderConfig, ConfigError> {
         validate(|name| {
             variables
                 .iter()

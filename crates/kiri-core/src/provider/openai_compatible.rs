@@ -11,7 +11,7 @@ use reqwest::{Client, ClientBuilder, Response, StatusCode, Url, redirect};
 use serde_json::{Map, Value, json};
 use thiserror::Error;
 
-use crate::env::{Config, ConfigError};
+use crate::env::{ConfigError, ProviderConfig};
 use crate::session::Message;
 
 const DONE: &str = "[DONE]";
@@ -98,12 +98,12 @@ pub(crate) struct OpenAiCompatible {
 
 impl OpenAiCompatible {
     /// A provider with the default connect and idle timeouts.
-    pub(crate) fn new(config: Config) -> Result<Self, ConfigError> {
+    pub(crate) fn new(config: ProviderConfig) -> Result<Self, ConfigError> {
         Self::with_timeouts(config, CONNECT_TIMEOUT, IDLE_TIMEOUT)
     }
 
     fn with_timeouts(
-        config: Config,
+        config: ProviderConfig,
         connect_timeout: Duration,
         idle_timeout: Duration,
     ) -> Result<Self, ConfigError> {
@@ -532,7 +532,7 @@ mod tests {
 
     fn provider_on(base_url: &str, connect: Duration, idle: Duration) -> OpenAiCompatible {
         OpenAiCompatible::with_timeouts(
-            Config {
+            ProviderConfig {
                 base_url: base_url.to_owned(),
                 api_key: "the-key".to_owned(),
                 model: "model".to_owned(),
@@ -620,7 +620,7 @@ mod tests {
     #[test]
     fn one_trailing_slash_of_the_base_url_is_removed() {
         let url_of = |base_url: &str| {
-            OpenAiCompatible::new(Config {
+            OpenAiCompatible::new(ProviderConfig {
                 base_url: base_url.to_owned(),
                 api_key: "key".to_owned(),
                 model: "model".to_owned(),
