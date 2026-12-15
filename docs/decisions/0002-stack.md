@@ -6,6 +6,8 @@
   records that Windows compiles only in CI and that streaming fakes are hand-written
 - Amended: 2026-12-14, [ADR 0003](0003-in-process-engine.md) removes the daemon: the JSON-RPC layer serves only stdio,
   and the reasons for jemalloc, bubblewrap, and the macOS profile no longer rest on it
+- Amended: 2026-12-14, [ADR 0004](0004-code-structure.md): adds `uuid` for session IDs, which the standard library
+  cannot draw from the OS random source, and turns on `serde`'s `derive`
 
 ## Context
 
@@ -44,7 +46,8 @@ and the docs of Claude Code, Antigravity, Gemini CLI, OpenCode, and Kimi Code.
 | Errors | `thiserror` in `kiri-core`; `anyhow` in `kiri` and `kiri-tui` | 2.0.21; 1.0.104 | |
 | Logs | `tracing`, `tracing-subscriber` | 0.1.44, 0.3.23 | `json`, for the JSONL output; rotation is our code |
 | CLI | `clap` | 4.6.7 | `derive` |
-| Serialization | `serde`, `serde_json` | 1.0.229, 1.0.154 | |
+| Serialization | `serde`, `serde_json` | 1.0.229, 1.0.154 | `serde`: `derive` |
+| IDs | `uuid` | 1.29.3 | `v7`: time-ordered IDs from the OS random source |
 | ACP types | `agent-client-protocol-schema` | 1.13.0 | No default features, which drops `schemars`; types and JSON-RPC envelopes only; reading, writing, and dispatch are our code |
 | OS APIs | `libc`; `windows-sys` | 0.2.191; 0.61.2 | No `windows` crate unless a spec finds an API `windows-sys` lacks |
 | Configuration | `toml_edit` | 0.25.17 | `serde`; edits keep the user's comments and layout |
@@ -80,8 +83,7 @@ and the docs of Claude Code, Antigravity, Gemini CLI, OpenCode, and Kimi Code.
   on Linux; on Windows, the same file encrypted with DPAPI. `credentials.store = "file"` forces the file on
   macOS. A provider's environment variables take precedence over a stored credential. This settles OQ-01.
 - Token estimates: the provider's reported usage, and bytes divided by 4 with a margin before a request.
-- The home directory (`std::env::home_dir`), IDs (UUIDv7 from the OS random source), and dates (UTC
-  RFC 3339 and HTTP dates; local time from the OS).
+- The home directory (`std::env::home_dir`) and dates (UTC RFC 3339 and HTTP dates; local time from the OS).
 - The OAuth callback listener and opening the browser.
 - Shell commands run through pipes, with stdin closed. There is no pseudo-terminal.
 - The vim editor of the prompt, as a `ratatui` widget.
@@ -128,7 +130,7 @@ Harder, and accepted:
 
 ## Alternatives considered
 
-- **`dirs`, `uuid`, `chrono` or `jiff`, `tempfile`, `assert_cmd`** — each replaces a few dozen lines
+- **`dirs`, `chrono` or `jiff`, `tempfile`, `assert_cmd`** — each replaces a few dozen lines
   the standard library and the OS already cover.
 - **The keyring on all three systems (Codex)** — Linux's Secret Service fails over SSH, on servers, and in
   WSL, so the file fallback is needed anyway.

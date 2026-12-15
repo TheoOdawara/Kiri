@@ -1,7 +1,6 @@
 //! Sessions: the engine that opens them, and the conversation each keeps between its turns.
 
 mod conversation;
-mod id;
 mod turn;
 
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -9,6 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use agent_client_protocol_schema::v1::SessionId;
 use thiserror::Error;
 use tokio::sync::{Notify, mpsc};
+use uuid::Uuid;
 
 pub(crate) use conversation::{Message, Role};
 pub use turn::{Turn, TurnEvent};
@@ -56,7 +56,7 @@ impl Engine {
     /// Opens a session with an empty conversation.
     pub fn new_session(&self) -> Session {
         Session {
-            id: SessionId::new(id::new_session_id()),
+            id: SessionId::new(Uuid::now_v7().to_string()),
             state: SharedState(Arc::new(Mutex::new(SessionState {
                 provider: Arc::clone(&self.provider),
                 messages: Vec::new(),

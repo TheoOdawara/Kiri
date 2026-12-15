@@ -33,7 +33,7 @@ A tool enforces each rule below.
 
 `kiri-core` is split by the capabilities of ADR 0001:
 
-- `session/`: the engine, the turn handle, the conversation, and the session ID.
+- `session/`: the engine, the turn handle, and the conversation.
 - `agent/`: the turn loop, and the batching of provider events into session updates.
 - `provider/`: the types the agent receives, the catalog, and one folder per provider.
 - `protocol/`: the ACP server, the JSON-RPC envelopes, and the line framing.
