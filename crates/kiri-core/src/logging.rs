@@ -17,7 +17,12 @@ pub enum LoggingError {
     NoHome,
     /// `~/.kiri` could not be created or restricted to its owner.
     #[error("Could not secure {}: {cause}", path.display())]
-    Insecure { path: PathBuf, cause: io::Error },
+    Insecure {
+        /// The directory.
+        path: PathBuf,
+        /// What the OS answered.
+        cause: io::Error,
+    },
 }
 
 /// Secures `~/.kiri`, rotates a full log, and sends this process's events to the log.

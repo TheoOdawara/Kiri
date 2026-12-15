@@ -42,7 +42,12 @@ pub enum ConfigError {
     Missing(String),
     /// A variable is over its byte limit.
     #[error("{name} is longer than {limit} bytes.")]
-    TooLong { name: &'static str, limit: usize },
+    TooLong {
+        /// The variable.
+        name: &'static str,
+        /// Its limit, in bytes.
+        limit: usize,
+    },
     /// The base URL is not http or https.
     #[error("KIRI_BASE_URL must be an http or https URL.")]
     InvalidBaseUrl,
@@ -63,8 +68,11 @@ pub enum ConfigError {
     /// The model does not accept this effort.
     #[error("{model} accepts these KIRI_REASONING_EFFORT values: {accepted}. Got: {got}.")]
     UnacceptedEffort {
+        /// The model.
         model: String,
+        /// The efforts it accepts, comma-separated.
         accepted: String,
+        /// The effort that was set.
         got: String,
     },
     /// The model has no effort setting.
