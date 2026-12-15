@@ -3,7 +3,7 @@
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use kiri_core::session::Engine;
+use kiri_core::Engine;
 
 #[derive(Parser)]
 #[command(name = "kiri", version, about)]
@@ -20,7 +20,7 @@ enum Command {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    match kiri_core::log::start() {
+    match kiri_core::start_log() {
         Ok(warnings) => warnings.iter().for_each(|warning| eprintln!("{warning}")),
         Err(cause) => {
             eprintln!("{cause}");
@@ -32,11 +32,11 @@ fn main() -> ExitCode {
     let exit_code = runtime.block_on(async {
         match cli.command {
             Some(Command::Acp) => {
-                kiri_core::protocol::serve_stdio(Engine::from_env()).await;
+                kiri_core::serve_acp(Engine::from_env()).await;
                 Ok(())
             }
             None => match Engine::from_env() {
-                Ok(engine) => kiri_tui::line_client::run(engine).await,
+                Ok(engine) => kiri_tui::run(engine).await,
                 Err(cause) => Err(cause.into()),
             },
         }

@@ -1,3 +1,5 @@
 //! Kiri's terminal interfaces.
 
-pub mod line_client;
+mod line_client;
+
+pub use line_client::run;

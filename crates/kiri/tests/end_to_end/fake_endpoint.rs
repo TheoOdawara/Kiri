@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::support::wait_until;
 
 #[derive(Clone)]
-pub enum Part {
+pub(crate) enum Part {
     Text(&'static str),
     Delta(Value),
     Event(&'static str),
@@ -20,7 +20,7 @@ pub enum Part {
     BreakStream,
 }
 
-pub const FINISHED: [&str; 2] = [
+pub(crate) const FINISHED: [&str; 2] = [
     r#"{"choices":[{"delta":{},"finish_reason":"stop"}]}"#,
     "[DONE]",
 ];
@@ -35,13 +35,13 @@ struct State {
     closed: usize,
 }
 
-pub struct FakeEndpoint {
-    pub base_url: String,
+pub(crate) struct FakeEndpoint {
+    pub(crate) base_url: String,
     state: Arc<Mutex<State>>,
 }
 
 impl FakeEndpoint {
-    pub fn answering(script: Vec<Part>) -> Self {
+    pub(crate) fn answering(script: Vec<Part>) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
         let state = Arc::new(Mutex::new(State::default()));
@@ -56,38 +56,38 @@ impl FakeEndpoint {
         Self { base_url, state }
     }
 
-    pub fn refusing(status: u16, body: &'static str) -> Self {
+    pub(crate) fn refusing(status: u16, body: &'static str) -> Self {
         Self::answering(vec![Part::Refuse(status, body)])
     }
 
-    pub fn body(&self, request: usize) -> Value {
+    pub(crate) fn body(&self, request: usize) -> Value {
         wait_until(|| self.state.lock().unwrap().bodies.len() > request);
         self.state.lock().unwrap().bodies[request].clone()
     }
 
-    pub fn request_count(&self) -> usize {
+    pub(crate) fn request_count(&self) -> usize {
         self.state.lock().unwrap().bodies.len()
     }
 
-    pub fn request_line(&self, request: usize) -> String {
+    pub(crate) fn request_line(&self, request: usize) -> String {
         self.body(request);
         self.state.lock().unwrap().request_lines[request].clone()
     }
 
-    pub fn authorization(&self, request: usize) -> String {
+    pub(crate) fn authorization(&self, request: usize) -> String {
         self.body(request);
         self.state.lock().unwrap().authorizations[request].clone()
     }
 
-    pub fn wait_for_holding(&self, requests: usize) {
+    pub(crate) fn wait_for_holding(&self, requests: usize) {
         wait_until(|| self.state.lock().unwrap().holding >= requests);
     }
 
-    pub fn release(&self) {
+    pub(crate) fn release(&self) {
         self.state.lock().unwrap().releases += 1;
     }
 
-    pub fn wait_for_closed_connections(&self, requests: usize) {
+    pub(crate) fn wait_for_closed_connections(&self, requests: usize) {
         wait_until(|| self.state.lock().unwrap().closed >= requests);
     }
 }

@@ -2,10 +2,11 @@
 
 use std::collections::HashMap;
 
+use agent_client_protocol_schema::ProtocolVersion;
 use agent_client_protocol_schema::v1::{
     AGENT_METHOD_NAMES, CLIENT_METHOD_NAMES, CancelNotification, ContentBlock, Error,
-    NewSessionRequest, NewSessionResponse, PromptRequest, PromptResponse, Request, RequestId,
-    SessionId, SessionNotification, StopReason,
+    Implementation, InitializeRequest, InitializeResponse, NewSessionRequest, NewSessionResponse,
+    PromptRequest, PromptResponse, Request, RequestId, SessionId, SessionNotification, StopReason,
 };
 use serde_json::Value;
 use tokio::io::{AsyncBufRead, AsyncWrite, AsyncWriteExt, BufReader};
@@ -107,7 +108,7 @@ impl Server {
             };
         }
         let result = if &*method == AGENT_METHOD_NAMES.initialize {
-            jsonrpc::initialize(params)
+            initialize(params)
         } else if &*method == AGENT_METHOD_NAMES.session_new {
             self.new_session(params)
         } else {
@@ -205,6 +206,14 @@ async fn forward_turn(
     }
 }
 
+/// Answers `initialize` with protocol version 1 and Kiri's name and version.
+pub(crate) fn initialize(params: Value) -> Result<Value, Error> {
+    serde_json::from_value::<InitializeRequest>(params).map_err(|_| Error::invalid_params())?;
+    let response = InitializeResponse::new(ProtocolVersion::V1)
+        .agent_info(Implementation::new("kiri", env!("CARGO_PKG_VERSION")));
+    serde_json::to_value(response).map_err(|_| Error::internal_error())
+}
+
 fn stop_reason_result(stop_reason: StopReason) -> Result<Value, Error> {
     serde_json::to_value(PromptResponse::new(stop_reason)).map_err(|_| Error::internal_error())
 }
@@ -233,4 +242,27 @@ fn prompt_text(blocks: &[ContentBlock]) -> String {
         })
         .collect();
     parts.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn initialize_answers_version_one_and_kiri() {
+        let answer = initialize(json!({"protocolVersion": 99})).unwrap();
+
+        assert_eq!(answer["protocolVersion"], 1);
+        assert_eq!(answer["authMethods"], json!([]));
+        assert_eq!(answer["agentInfo"]["name"], "kiri");
+        assert_eq!(answer["agentInfo"]["version"], env!("CARGO_PKG_VERSION"));
+    }
+
+    #[test]
+    fn initialize_without_a_version_is_invalid_params() {
+        let error = initialize(json!({})).unwrap_err();
+        assert_eq!(i32::from(error.code), -32602);
+    }
 }

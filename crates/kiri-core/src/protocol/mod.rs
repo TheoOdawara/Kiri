@@ -5,6 +5,3 @@ mod framing;
 mod jsonrpc;
 
 pub use acp::serve_stdio;
-pub use agent_client_protocol_schema::v1::{
-    ContentBlock, ContentChunk, SessionId, SessionUpdate, StopReason, ToolCallId,
-};

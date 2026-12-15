@@ -3,8 +3,8 @@
 use std::collections::HashMap;
 
 use anyhow::Result;
-use kiri_core::protocol::{ContentBlock, ContentChunk, SessionUpdate, StopReason, ToolCallId};
-use kiri_core::session::{Engine, Session, TurnEvent};
+use kiri_core::acp::{ContentBlock, ContentChunk, SessionUpdate, StopReason, ToolCallId};
+use kiri_core::{Engine, Session, TurnEvent};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Stdout};
 
 const NO_TOOLS_YET: &str = "Kiri has no tools yet, so this call did not run.\n";

@@ -6,10 +6,14 @@
 mod agent;
 mod env;
 mod home;
-pub mod log;
-pub mod protocol;
+mod log;
+mod protocol;
 mod provider;
-pub mod session;
+mod session;
 
+pub use agent_client_protocol_schema::v1 as acp;
 pub use env::ConfigError;
 pub use home::HomeError;
+pub use log::{LogWarning, start as start_log};
+pub use protocol::serve_stdio as serve_acp;
+pub use session::{Engine, PromptError, Session, Turn, TurnEvent};
