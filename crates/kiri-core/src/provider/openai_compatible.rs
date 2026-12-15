@@ -546,11 +546,7 @@ mod tests {
     }
 
     fn prompt() -> Vec<Message> {
-        vec![Message {
-            role: crate::session::Role::User,
-            text: "hello".to_owned(),
-            reasoning: None,
-        }]
+        vec![Message::user("hello".to_owned())]
     }
 
     #[tokio::test]

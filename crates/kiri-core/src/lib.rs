@@ -11,4 +11,5 @@ pub mod protocol;
 mod provider;
 pub mod session;
 
+pub use env::ConfigError;
 pub use home::HomeError;

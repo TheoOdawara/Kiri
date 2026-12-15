@@ -14,7 +14,8 @@ use tokio::task::JoinSet;
 
 use super::framing;
 use super::jsonrpc::{self, Incoming};
-use crate::session::{ConfigError, Engine, Session, Turn, TurnEvent};
+use crate::env::ConfigError;
+use crate::session::{Engine, Session, Turn, TurnEvent};
 
 const INVALID_PARAMS: i32 = -32602;
 const INTERNAL_ERROR: i32 = -32603;
