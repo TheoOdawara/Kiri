@@ -128,10 +128,11 @@ The system shall run a session's shell commands with the environment variables a
 | --- | --- |
 | Rationale | The daemon inherits the environment of the terminal that started it. A session opened later, from a terminal with another `PATH` or an activated virtual environment, would otherwise run the wrong toolchain. |
 | Source | Author decision, review 2026-10-26 |
-| Priority | Must |
-| Status | approved |
-| Milestone | M1 |
+| Priority | Won't (this release) |
+| Status | retired |
+| Milestone | Later |
 | Since | v2.0.0 |
+| Retired | v4.0.0: with no daemon, a command runs with the environment of the terminal that runs the session; 07.2 moves to FR-CNT-03.2 (2026-12-14) |
 
 **Acceptance criteria:**
 

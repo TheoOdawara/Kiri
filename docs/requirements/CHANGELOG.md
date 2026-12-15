@@ -1,5 +1,20 @@
 # Changelog
 
+## 4.0.0 — 2026-12-14
+
+Review of the architecture by the author, recorded in [ADR 0003](../decisions/0003-in-process-engine.md): the engine
+runs in each interface's process, and there is no daemon.
+
+- **Retired:** sessions that survive the terminal (FR-CNT-01), the daemon on demand (FR-CNT-02), client and daemon
+  versions (FR-CNT-09), the daemon's idle exit (NFR-PERF-02), and the owner-only transport (NFR-SEC-02). Each existed
+  only because of the daemon. This is the major bump.
+- **Retired:** the client's environment (FR-TOL-07). A command runs with the environment of the terminal that runs
+  the session, with no requirement to ask for it. Its second criterion moves to FR-CNT-03.2.
+- **Moved:** listing and resuming sessions (FR-CNT-03) goes from `Later` to Milestone 1, and replaces FR-CNT-01.
+- **Changed:** NFR-REL-01 keeps Kiri running, with no daemon to name. The rationales of FR-CNT-08 and FR-EXT-05 no
+  longer rest on the daemon. The overview, the scope, and the glossary follow: Client and Daemon leave it, and
+  Interface enters.
+
 ## 3.1.0 — 2026-11-01
 
 - **Added:** model request parameters (FR-PRV-10), Milestone 1. The author decided that thinking, effort, and other model parameters exist from the first epic: native for the well-known models, pass-through for all others. Glossary: catalog.

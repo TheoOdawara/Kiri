@@ -10,7 +10,7 @@
 ## Operating environment
 
 - A terminal on Windows, Linux, or macOS, each native.
-- One daemon per operating-system user; every interface is a client of it ([ADR 0001](../decisions/0001-architecture.md)).
+- The engine runs in the process of each interface, and a session resumes from disk ([ADR 0003](../decisions/0003-in-process-engine.md)).
 - State as text files under `~/.kiri` and `<project>/.kiri`.
 
 ## Constraints

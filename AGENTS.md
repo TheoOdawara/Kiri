@@ -1,7 +1,7 @@
 # Kiri — Repository Contract
 
-Layers on the global contract. Product truth: `docs/requirements/`. Architecture decision:
-`docs/decisions/0001-architecture.md`. Backlog: <https://github.com/users/TheoOdawara/projects/7>, in
+Layers on the global contract. Product truth: `docs/requirements/`. Architecture decisions:
+`docs/decisions/0001-architecture.md`, with its process model replaced by `docs/decisions/0003-in-process-engine.md`. Backlog: <https://github.com/users/TheoOdawara/projects/7>, in
 one-week sprints.
 
 ## Stack
@@ -17,30 +17,29 @@ one-week sprints.
 
 ## Architecture
 
-Decided in ADR 0001. Built so far: the daemon on demand and `initialize` (#14), restricted to its OS user (#15), a text answer streamed from an OpenAI-compatible endpoint (#16), reasoning and tool calls in arrival order, in batches of about 10 ms (#17), the native catalog with request parameters (#18), and every failure reported with its cause (#19); the rest of this section is the target.
+Decided in ADR 0001 and ADR 0003. Built so far: the daemon on demand and `initialize` (#14), restricted to its OS user (#15), a text answer streamed from an OpenAI-compatible endpoint (#16), reasoning and tool calls in arrival order, in batches of about 10 ms (#17), the native catalog with request parameters (#18), and every failure reported with its cause (#19); the rest of this section is the target.
 
-- Process model: `kiri daemon` owns every session, for every provider. There is one per user, started by
-  the first client and exiting after an idle period with no running session and no client. The TUI,
-  `kiri -p`, and `kiri acp` (the IDE stdio bridge) are ACP clients of it, and no client runs the engine.
-  Transport: Unix domain socket on Linux/macOS, named pipe on Windows, restricted to the owning user.
+- Process model: the TUI, `kiri -p`, and `kiri acp` each run the engine in their own process. There is no
+  daemon. A session is saved under `~/.kiri` as it runs and resumes from there; a closed terminal ends the
+  running turn. `kiri acp` speaks ACP to the IDE over stdio.
 - Crates, with one issue label each:
 
 | Crate | Holds | Depends on | Public surface | Label |
 | --- | --- | --- | --- | --- |
-| `kiri-core` | Engine and session host | no other Kiri crate | ACP types, `_kiri/*` extension methods, `daemon::run`, `protocol::connect`; the rest is `pub(crate)` | `area:core` |
-| `kiri-tui` | Inline interface (full-screen later) | `kiri-core`'s protocol | — | `area:tui` |
-| `kiri` | The binary: `daemon`, CLI, `-p`, `acp` | `kiri-core`, `kiri-tui` | — | `area:cli` |
+| `kiri-core` | Engine and sessions | no other Kiri crate | ACP types, `_kiri/*` extension methods, and the engine's entry points; the rest is `pub(crate)` | `area:core` |
+| `kiri-tui` | Inline interface (full-screen later) | `kiri-core` | — | `area:tui` |
+| `kiri` | The binary: CLI, `-p`, `acp` | `kiri-core`, `kiri-tui` | — | `area:cli` |
 
 - `kiri-core` is split by capability: `protocol`, `agent`, `provider`, `tools`, `permissions`, `sandbox`, `session`,
-  `extensions`. Modules call each other directly; events exist only at the ACP boundary. Its two
-  traits are `Provider`, one file per provider in `provider/`, and `Sandbox`, one file per OS in
-  `sandbox/`, chosen at compile time.
-- Streaming: SSE bytes → provider events → batches of about 10 ms → ACP events.
+  `extensions`. Modules call each other directly; events exist only at the engine's boundary. A trait
+  exists only with two real implementations: `Provider`, one file per provider in `provider/`, from the second
+  provider on, and `Sandbox`, one file per OS in `sandbox/`, chosen at compile time.
+- Streaming: SSE bytes → provider events → batches of about 10 ms → engine events.
 - Claude Pro/Max is an agent backend: the user's installed `claude` CLI in `-p` stream-json mode, its
   built-in tools disabled, Kiri's tools served to it through an MCP server, behind a minimum CLI version.
-- A subagent is a child session in the daemon, on the same protocol.
+- A subagent is a child session in the same process.
 - Extensions are data (Markdown skills, commands, agents) and child processes (hooks, MCP servers), in
-  Claude Code's formats. Third-party code runs only outside the daemon, and nothing from a plugin or a
+  Claude Code's formats. Third-party code runs only in child processes, and nothing from a plugin or a
   project activates before the user trusts it.
 - Persistence is text (JSONL, TOML, Markdown) under `~/.kiri` and `<project>/.kiri`.
 
@@ -50,7 +49,12 @@ Decided in ADR 0001. Built so far: the daemon on demand and `initialize` (#14), 
   with `--locked`.
 - `kiri-core` errors are `thiserror`, and their `Display` is the user's message, word for word from the spec.
   `kiri` and `kiri-tui` use `anyhow` and print that message.
-- Besides `shortcut:` markers, the only comments are `// SAFETY:`, required by `clippy::undocumented_unsafe_blocks`.
+- Comments:
+  - Each module opens with a one-line `//!` saying what it holds.
+  - Each item used outside its own module has a one-line `///` saying what it does.
+  - A line comment explains only the why of a decision, never what the code does.
+  - History, dates, and issue numbers go to `docs/`, never into the code.
+  - `// SAFETY:` is required by `clippy::undocumented_unsafe_blocks`, and `shortcut:` marks a known debt.
 - `crates/kiri/tests/` runs the real binary against a temporary `HOME` and `USERPROFILE`.
 
 ## Branches

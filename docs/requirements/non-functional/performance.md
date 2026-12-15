@@ -27,10 +27,11 @@ The system shall stop the daemon after an idle period with no running session an
 | --- | --- |
 | Rationale | No process outlives its use. |
 | Source | [ADR 0001](../../decisions/0001-architecture.md) |
-| Priority | Must |
-| Status | approved |
-| Milestone | M1 |
+| Priority | Won't (this release) |
+| Status | retired |
+| Milestone | Later |
 | Since | v1.0.0 |
+| Retired | v4.0.0: there is no daemon ([ADR 0003](../../decisions/0003-in-process-engine.md)) (2026-12-14) |
 
 **Acceptance criteria:**
 
