@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/kiri-core", "crates/kiri-tui", "crates/kiri", "xtask"]
+members = ["crates/kiri-core", "crates/kiri-tui", "crates/kiri"]
 
 [workspace.package]
 version = "0.1.0"

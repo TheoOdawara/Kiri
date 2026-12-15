@@ -1029,10 +1029,8 @@ dependencies = [
  "clap",
  "kiri-core",
  "kiri-tui",
- "libc",
  "serde_json",
  "tokio",
- "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1042,7 +1040,6 @@ dependencies = [
  "agent-client-protocol-schema",
  "eventsource-stream",
  "futures-util",
- "libc",
  "reqwest",
  "serde",
  "serde_json",
@@ -1050,7 +1047,6 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
- "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2403,13 +2399,6 @@ name = "writeable"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
-
-[[package]]
-name = "xtask"
-version = "0.1.0"
-dependencies = [
- "windows-sys 0.61.2",
-]
 
 [[package]]
 name = "yoke"

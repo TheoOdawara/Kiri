@@ -23,16 +23,9 @@ lint, on Linux only, because the result does not depend on the system.
 
 ## Real-clock timeouts
 
-`cargo test -p kiri --test daemon --locked -- --ignored` waits out the 60-second idle timeout and the client's
-70 seconds of silence, and keeps a turn alive past them with `_kiri/alive`. It takes about 4 minutes, so it is a job
-in CI on the three systems and not a local gate. Run it by hand after changing a timeout or the heartbeat. The
-silence test uses `SIGSTOP`, so Windows does not run that one.
-
-## Cross-user check
-
-`cargo xtask cross-user` proves with a second real OS user that the daemon refuses it (NFR-SEC-02). It is a job in
-CI and not a local gate, because it needs privileges: `sudo -n` to become `nobody` on Linux and macOS (run `sudo -v`
-first), and an elevated shell on Windows, where it creates and removes a temporary account. Windows only runs it in CI.
+`cargo test -p kiri --test answers --locked -- --ignored` waits out the 60-second idle timeout, and keeps a turn
+alive past it with SSE comments. It takes about 2 minutes, so it is a job in CI on the three systems and not a local
+gate. Run it by hand after changing a timeout.
 
 ## Serving the docs site
 

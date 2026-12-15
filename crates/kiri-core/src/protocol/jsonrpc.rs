@@ -1,3 +1,5 @@
+//! JSON-RPC 2.0 envelopes for ACP: decoding a line and encoding answers and notifications.
+
 use agent_client_protocol_schema::ProtocolVersion;
 use agent_client_protocol_schema::rpc::{JsonRpcMessage, Notification};
 use agent_client_protocol_schema::v1::{
@@ -5,8 +7,6 @@ use agent_client_protocol_schema::v1::{
 };
 use serde::Serialize;
 use serde_json::Value;
-
-pub(crate) const ALIVE_METHOD: &str = "_kiri/alive";
 
 pub(crate) enum Incoming {
     Request(Request<Value>),
@@ -57,7 +57,7 @@ pub(crate) fn notification_line<P: Serialize>(method: &str, params: P) -> Vec<u8
     }))
 }
 
-pub(crate) fn line_of<M: Serialize>(message: &M) -> Vec<u8> {
+fn line_of<M: Serialize>(message: &M) -> Vec<u8> {
     let mut line = serde_json::to_vec(message).expect("an ACP message always serializes");
     line.push(b'\n');
     line

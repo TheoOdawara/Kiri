@@ -53,7 +53,7 @@ fn error_of(answer: &Value) -> (i64, &str) {
 }
 
 #[test]
-fn a_first_prompt_starts_the_daemon_and_streams_the_reply_in_pieces() {
+fn a_prompt_streams_the_reply_in_pieces() {
     let home = TestHome::new();
     let endpoint =
         FakeEndpoint::answering(vec![Part::Text("first "), Part::Hold, Part::Text("second")]);
@@ -66,7 +66,6 @@ fn a_first_prompt_starts_the_daemon_and_streams_the_reply_in_pieces() {
     endpoint.release();
     client.read_until("second\n> ");
 
-    assert_eq!(home.started_daemons(), 1);
     assert_eq!(
         endpoint.request_line(0),
         "POST /v1/chat/completions HTTP/1.1"
@@ -81,61 +80,20 @@ fn a_first_prompt_starts_the_daemon_and_streams_the_reply_in_pieces() {
         })
     );
     client.end();
-    home.wait_for_daemon_exit();
 }
 
 #[test]
-fn two_clients_share_a_daemon_and_stream_at_the_same_time() {
-    let home = TestHome::new();
-    let endpoint =
-        FakeEndpoint::answering(vec![Part::Text("first "), Part::Hold, Part::Text("second")]);
-    let mut clients = [
-        Client::start(home.kiri_on(&endpoint.base_url, &[])),
-        Client::start(home.kiri_on(&endpoint.base_url, &[])),
-    ];
-
-    for client in &mut clients {
-        client.read_until("> ");
-        client.send_line("hello");
-    }
-    for client in &mut clients {
-        client.read_until("first ");
-    }
-    endpoint.wait_for_holding(2);
-    endpoint.release();
-    for client in &mut clients {
-        client.read_until("second\n> ");
-    }
-
-    assert_eq!(home.started_daemons(), 1);
-    for client in clients {
-        client.end();
-    }
-    home.wait_for_daemon_exit();
-}
-
-#[test]
-fn a_client_leaving_closes_its_request_and_the_last_one_ends_the_daemon() {
+fn closing_stdin_ends_kiri_acp_and_its_request() {
     let home = TestHome::new();
     let endpoint = FakeEndpoint::answering(vec![Part::Text("first "), Part::Hold]);
-    let mut leaving = Client::start(home.kiri_on(&endpoint.base_url, &[]));
-    let mut last = Client::start(home.kiri_on(&endpoint.base_url, &[]));
-    leaving.read_until("> ");
-    last.read_until("> ");
+    let mut client = home.raw_client(&endpoint.base_url);
+    let session = client.new_session(1);
 
-    leaving.send_line("hello");
-    leaving.read_until("first ");
+    client.request(2, "session/prompt", text_prompt(&session, "hello"));
     endpoint.wait_for_holding(1);
-    leaving.kill();
-    endpoint.wait_for_closed_connections(1);
+    client.end();
 
-    last.send_line("hello");
-    last.read_until("first ");
-    endpoint.wait_for_holding(2);
-    last.kill();
-    endpoint.wait_for_closed_connections(2);
-    home.wait_for_daemon_exit();
-    assert!(home.log().contains("daemon exited"));
+    endpoint.wait_for_closed_connections(1);
 }
 
 #[test]
@@ -159,7 +117,6 @@ fn a_later_prompt_carries_the_conversation() {
         ])
     );
     client.end();
-    home.wait_for_daemon_exit();
 }
 
 #[test]
@@ -190,7 +147,6 @@ fn an_invalid_configuration_stops_the_client_with_the_cause() {
 
         assert_eq!(output.status.code(), Some(1), "{name}");
         assert_eq!(String::from_utf8_lossy(&output.stderr).trim_end(), message);
-        home.wait_for_daemon_exit();
     }
 }
 
@@ -288,7 +244,6 @@ fn a_catalog_setting_is_sent_in_its_model_format_and_reasoning_replays_by_catalo
         }
         assert_eq!(body["messages"][1], assistant, "{model}");
         client.end();
-        home.wait_for_daemon_exit();
     }
 }
 
@@ -327,7 +282,6 @@ fn a_model_outside_the_catalog_replays_no_reasoning_and_takes_the_pass_through_u
         })
     );
     client.end();
-    home.wait_for_daemon_exit();
 }
 
 #[test]
@@ -347,7 +301,6 @@ fn the_pass_through_overrides_the_catalog() {
 
     assert_eq!(endpoint.body(0)["reasoning_effort"], "max");
     client.end();
-    home.wait_for_daemon_exit();
 }
 
 #[test]
@@ -394,7 +347,6 @@ fn a_refused_setting_stops_the_client_with_its_message_and_no_request() {
 
         assert_eq!(output.status.code(), Some(1), "{message}");
         assert_eq!(String::from_utf8_lossy(&output.stderr).trim_end(), message);
-        home.wait_for_daemon_exit();
         assert_eq!(endpoint.request_count(), 0, "{message}");
     }
 }
@@ -417,22 +369,17 @@ fn the_log_never_holds_the_request_params() {
         let output = command.output().unwrap();
 
         assert!(!String::from_utf8_lossy(&output.stderr).contains(marker));
-        home.wait_for_daemon_exit();
         assert!(!home.log().is_empty());
         assert!(!home.log().contains(marker));
     }
 }
 
 #[test]
-fn an_invalid_configuration_stops_listening_before_the_answer() {
+fn an_invalid_configuration_answers_each_new_session_with_the_cause() {
     let home = TestHome::new();
-    let mut daemon = home
-        .kiri(&["daemon"])
-        .env_remove("KIRI_API_KEY")
-        .spawn()
-        .unwrap();
-    home.wait_until(|| home.started_daemons() > 0);
-    let mut client = home.raw_client();
+    let mut command = home.kiri(&["acp"]);
+    command.env_remove("KIRI_API_KEY");
+    let mut client = RawClient::start(command);
 
     let answer = client.call(
         1,
@@ -440,33 +387,21 @@ fn an_invalid_configuration_stops_listening_before_the_answer() {
         json!({"cwd": absolute_path(), "mcpServers": []}),
     );
 
-    assert_eq!(answer["error"]["code"], -32603);
-    assert!(home.open_endpoint().is_err());
-    drop(client);
-    assert_eq!(daemon.wait().unwrap().code(), Some(0));
-}
-
-#[test]
-fn a_fix_takes_effect_at_the_next_open() {
-    let home = TestHome::new();
-    for _ in 0..5 {
-        let refused = home.kiri(&[]).env_remove("KIRI_API_KEY").output().unwrap();
-        assert_eq!(refused.status.code(), Some(1));
-
-        let mut client = Client::start(home.kiri(&[]));
-        client.read_until("> ");
-
-        client.end();
-        home.wait_for_daemon_exit();
-    }
+    assert_eq!(
+        error_of(&answer),
+        (
+            -32603,
+            "Set KIRI_BASE_URL, KIRI_API_KEY, and KIRI_MODEL before opening Kiri. Missing: KIRI_API_KEY."
+        )
+    );
+    client.end();
 }
 
 #[test]
 fn protocol_misuse_gets_the_specified_answers() {
     let home = TestHome::new();
     let endpoint = FakeEndpoint::answering(vec![Part::Hold]);
-    let mut daemon = home.start_daemon_on(&endpoint.base_url);
-    let mut client = home.raw_client();
+    let mut client = home.raw_client(&endpoint.base_url);
     let session = client.new_session(1);
 
     let relative_cwd = client.call(
@@ -508,7 +443,7 @@ fn protocol_misuse_gets_the_specified_answers() {
         (-32602, "A turn is already running in this session.")
     );
 
-    let mut other = home.raw_client();
+    let mut other = home.raw_client(&endpoint.base_url);
     let foreign = other.call(1, "session/prompt", text_prompt(&session, "hello"));
     assert_eq!(
         error_of(&foreign),
@@ -519,8 +454,7 @@ fn protocol_misuse_gets_the_specified_answers() {
     let still_up = client.call(8, "session/unknown", json!({}));
     assert_eq!(still_up["error"]["code"], -32601);
 
-    drop(client);
-    assert_eq!(daemon.wait().unwrap().code(), Some(0));
+    client.end();
 }
 
 fn drop_after_an_oversized_line(mut client: RawClient) {
@@ -532,8 +466,7 @@ fn drop_after_an_oversized_line(mut client: RawClient) {
 fn a_resource_link_reaches_the_endpoint_as_its_uri() {
     let home = TestHome::new();
     let endpoint = FakeEndpoint::answering(vec![Part::Text("reply")]);
-    let mut daemon = home.start_daemon_on(&endpoint.base_url);
-    let mut client = home.raw_client();
+    let mut client = home.raw_client(&endpoint.base_url);
     let session = client.new_session(1);
 
     let answer = client.call(
@@ -550,8 +483,7 @@ fn a_resource_link_reaches_the_endpoint_as_its_uri() {
         endpoint.body(0)["messages"],
         json!([{"role": "user", "content": "Read this\nfile:///tmp/notes.md"}])
     );
-    drop(client);
-    assert_eq!(daemon.wait().unwrap().code(), Some(0));
+    client.end();
 }
 
 #[test]
@@ -587,7 +519,6 @@ fn reasoning_text_and_a_tool_call_show_in_arrival_order_before_the_turn_ends() {
     );
 
     client.end();
-    home.wait_for_daemon_exit();
 }
 
 #[test]
@@ -598,8 +529,7 @@ fn both_reasoning_fields_arrive_as_thought_chunks() {
             Part::Delta(json!({ field: "thought" })),
             Part::Text("reply"),
         ]);
-        let mut daemon = home.start_daemon_on(&endpoint.base_url);
-        let mut client = home.raw_client();
+        let mut client = home.raw_client(&endpoint.base_url);
         let session = client.new_session(1);
 
         client.request(2, "session/prompt", text_prompt(&session, "hello"));
@@ -615,8 +545,7 @@ fn both_reasoning_fields_arrive_as_thought_chunks() {
             ["reply"],
             "{field}"
         );
-        drop(client);
-        assert_eq!(daemon.wait().unwrap().code(), Some(0));
+        client.end();
     }
 }
 
@@ -651,7 +580,6 @@ fn a_tool_call_in_fragments_shows_joined_and_stays_out_of_the_history() {
     client.read_until(NO_TOOLS_YET);
 
     client.end();
-    home.wait_for_daemon_exit();
 }
 
 #[test]
@@ -675,7 +603,6 @@ fn a_reply_with_no_text_adds_nothing_to_the_conversation() {
     client.read_until(NO_TOOLS_YET);
 
     client.end();
-    home.wait_for_daemon_exit();
 }
 
 #[test]
@@ -690,8 +617,7 @@ fn batching_reduces_the_events_and_keeps_the_text() {
         script.push(Part::UntilElapsed(Duration::from_millis(number)));
     }
     let endpoint = FakeEndpoint::answering(script);
-    let mut daemon = home.start_daemon_on(&endpoint.base_url);
-    let mut client = home.raw_client();
+    let mut client = home.raw_client(&endpoint.base_url);
     let session = client.new_session(1);
 
     client.request(2, "session/prompt", text_prompt(&session, "hello"));
@@ -700,8 +626,7 @@ fn batching_reduces_the_events_and_keeps_the_text() {
     let chunks = chunk_texts(&updates, "agent_message_chunk");
     assert!(chunks.len() < 500, "{} events", chunks.len());
     assert_eq!(chunks.concat(), expected);
-    drop(client);
-    assert_eq!(daemon.wait().unwrap().code(), Some(0));
+    client.end();
 }
 
 #[test]
@@ -712,8 +637,7 @@ fn a_cancel_sends_the_open_text_and_fails_the_open_tool_call_before_the_answer()
         Part::Text("partial"),
         Part::Hold,
     ]);
-    let mut daemon = home.start_daemon_on(&endpoint.base_url);
-    let mut client = home.raw_client();
+    let mut client = home.raw_client(&endpoint.base_url);
     let session = client.new_session(1);
 
     client.request(2, "session/prompt", text_prompt(&session, "hello"));
@@ -733,8 +657,7 @@ fn a_cancel_sends_the_open_text_and_fails_the_open_tool_call_before_the_answer()
     assert_eq!(last["status"], "failed");
     assert_eq!(last["rawInput"], "{}");
 
-    drop(client);
-    assert_eq!(daemon.wait().unwrap().code(), Some(0));
+    client.end();
 }
 
 #[test]
@@ -745,8 +668,7 @@ fn a_broken_stream_sends_the_open_text_and_fails_the_open_tool_call_before_the_e
         Part::Text("partial"),
         Part::BreakStream,
     ]);
-    let mut daemon = home.start_daemon_on(&endpoint.base_url);
-    let mut client = home.raw_client();
+    let mut client = home.raw_client(&endpoint.base_url);
     let session = client.new_session(1);
 
     client.request(2, "session/prompt", text_prompt(&session, "hello"));
@@ -764,16 +686,14 @@ fn a_broken_stream_sends_the_open_text_and_fails_the_open_tool_call_before_the_e
     assert_eq!(last["sessionUpdate"], "tool_call_update");
     assert_eq!(last["status"], "failed");
 
-    drop(client);
-    assert_eq!(daemon.wait().unwrap().code(), Some(0));
+    client.end();
 }
 
 #[test]
 fn a_cancel_closes_the_request_and_leaves_the_conversation_unchanged() {
     let home = TestHome::new();
     let endpoint = FakeEndpoint::answering(vec![Part::Hold, Part::Text("reply")]);
-    let mut daemon = home.start_daemon_on(&endpoint.base_url);
-    let mut client = home.raw_client();
+    let mut client = home.raw_client(&endpoint.base_url);
     let session = client.new_session(1);
 
     client.request(
@@ -803,8 +723,7 @@ fn a_cancel_closes_the_request_and_leaves_the_conversation_unchanged() {
     endpoint.release();
     assert_eq!(client.read_answer_to(3)["result"]["stopReason"], "end_turn");
 
-    drop(client);
-    assert_eq!(daemon.wait().unwrap().code(), Some(0));
+    client.end();
 }
 
 fn stderr_of_one_prompt(base_url: &str) -> String {
@@ -815,7 +734,6 @@ fn stderr_of_one_prompt(base_url: &str) -> String {
     client.read_until("> ");
     let (code, stderr) = client.finish();
     assert_eq!(code, Some(0));
-    home.wait_for_daemon_exit();
     stderr
 }
 
@@ -875,11 +793,10 @@ fn a_refused_prompt_stays_out_of_the_next_request() {
         json!([{"role": "user", "content": "second prompt"}])
     );
     client.end();
-    home.wait_for_daemon_exit();
 }
 
 #[test]
-fn a_closed_port_prints_the_cause_and_the_daemon_stays_up() {
+fn a_closed_port_prints_the_cause_and_kiri_stays_up() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
     drop(listener);
@@ -892,7 +809,6 @@ fn a_closed_port_prints_the_cause_and_the_daemon_stays_up() {
     client.send_line("second");
     client.read_until("> ");
 
-    assert_eq!(home.started_daemons(), 1);
     let (code, stderr) = client.finish();
     assert_eq!(code, Some(0));
     let start = format!("error: Could not reach {base_url}: ");
@@ -905,7 +821,6 @@ fn a_closed_port_prints_the_cause_and_the_daemon_stays_up() {
         assert!(!cause.is_empty());
         assert!(!cause.contains("error sending request"), "{cause}");
     }
-    home.wait_for_daemon_exit();
 }
 
 #[test]
@@ -955,7 +870,6 @@ fn the_output_limit_keeps_the_partial_reply_and_a_refusal_keeps_nothing() {
         ])
     );
     client.end();
-    home.wait_for_daemon_exit();
     drop(home);
 
     let home = TestHome::new();
@@ -975,29 +889,6 @@ fn the_output_limit_keeps_the_partial_reply_and_a_refusal_keeps_nothing() {
         json!([{"role": "user", "content": "second"}])
     );
     client.end();
-    home.wait_for_daemon_exit();
-}
-
-#[test]
-fn a_killed_daemon_ends_the_client_with_code_one() {
-    let home = TestHome::new();
-    let endpoint = FakeEndpoint::answering(vec![Part::Text("first "), Part::Hold]);
-    let mut daemon = home.start_daemon_on(&endpoint.base_url);
-    let mut client = Client::start(home.kiri_on(&endpoint.base_url, &[]));
-    client.read_until("> ");
-    client.send_line("hello");
-    client.read_until("first ");
-
-    daemon.kill().unwrap();
-    daemon.wait().unwrap();
-
-    assert_eq!(
-        client.finish(),
-        (
-            Some(1),
-            "error: The connection to the Kiri daemon was lost.\n".to_owned()
-        )
-    );
 }
 
 #[test]
@@ -1015,7 +906,6 @@ fn the_key_is_masked_and_the_log_holds_no_content() {
     client.send_line("prompt-marker");
     client.read_until("> ");
     let (_, stderr) = client.finish();
-    home.wait_for_daemon_exit();
     assert_eq!(
         stderr,
         "error: The endpoint failed during the stream: bad key ***\n"
@@ -1040,7 +930,6 @@ fn the_key_is_masked_and_the_log_holds_no_content() {
     client.send_line("hello");
     client.read_until("> ");
     let (_, stderr) = client.finish();
-    home.wait_for_daemon_exit();
     assert_eq!(
         stderr,
         "error: The endpoint failed (HTTP 500): bad key ***\n"
@@ -1065,45 +954,11 @@ fn real_clock_an_idle_endpoint_fails_after_sixty_seconds() {
             "error: The endpoint sent nothing for 60 seconds.\n".to_owned()
         )
     );
-    home.wait_for_daemon_exit();
-}
-
-#[cfg(unix)]
-#[test]
-#[ignore = "waits 70 seconds on the real clock; run by hand"]
-fn real_clock_a_silent_daemon_ends_the_client_after_seventy_seconds() {
-    let home = TestHome::new();
-    let endpoint = FakeEndpoint::answering(vec![Part::Text("first "), Part::Hold]);
-    let mut daemon = home.start_daemon_on(&endpoint.base_url);
-    let mut client = Client::start(home.kiri_on(&endpoint.base_url, &[]));
-    client.read_until("> ");
-    client.send_line("hello");
-    client.read_until("first ");
-
-    let stopped = std::process::Command::new("kill")
-        .args(["-STOP", &daemon.id().to_string()])
-        .status()
-        .unwrap();
-    assert!(stopped.success());
-    let started = std::time::Instant::now();
-
-    let finished = client.finish();
-    let elapsed = started.elapsed();
-    daemon.kill().unwrap();
-    daemon.wait().unwrap();
-    assert_eq!(
-        finished,
-        (
-            Some(1),
-            "error: The connection to the Kiri daemon was lost.\n".to_owned()
-        )
-    );
-    assert!(elapsed >= Duration::from_secs(65), "{elapsed:?}");
 }
 
 #[test]
 #[ignore = "waits about 100 seconds on the real clock; run by hand"]
-fn real_clock_keep_alive_comments_leave_the_client_alive_past_seventy_seconds() {
+fn real_clock_keep_alive_comments_hold_a_turn_past_the_idle_timeout() {
     let home = TestHome::new();
     let mut script = Vec::new();
     for _ in 0..5 {
@@ -1116,5 +971,4 @@ fn real_clock_keep_alive_comments_leave_the_client_alive_past_seventy_seconds() 
     client.send_line("hello");
     client.read_until_within("reply\n> ", Duration::from_secs(120));
     client.end();
-    home.wait_for_daemon_exit();
 }

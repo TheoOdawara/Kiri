@@ -1,32 +1,29 @@
+//! The agent loop: one turn from the prompt to the provider's reply, streamed as session updates.
+
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use agent_client_protocol_schema::v1::{
-    CLIENT_METHOD_NAMES, ContentBlock, ContentChunk, Error, PromptResponse, RequestId, SessionId,
-    SessionNotification, SessionUpdate, StopReason, ToolCall, ToolCallStatus, ToolCallUpdate,
-    ToolCallUpdateFields, ToolKind,
+    ContentBlock, ContentChunk, SessionUpdate, StopReason, ToolCall, ToolCallStatus,
+    ToolCallUpdate, ToolCallUpdateFields, ToolKind,
 };
-use serde_json::{Value, json};
+use serde_json::Value;
 use tokio::sync::{Notify, mpsc};
-use tokio::time::{Instant, sleep, sleep_until};
+use tokio::time::{Instant, sleep_until};
 
-use crate::protocol::jsonrpc;
 use crate::provider::openai_compatible::{
     OpenAiCompatible, ProviderError, ProviderEvent, ReplyEnd,
 };
-use crate::session::{Message, Role, Session};
+use crate::session::{Message, Role, SessionState, TurnEvent};
 
-const INTERNAL_ERROR: i32 = -32603;
 const BATCH_INTERVAL: Duration = Duration::from_millis(10);
-const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(30);
 
+/// Everything a turn needs to run on its own task.
 pub(crate) struct Turn {
-    pub(crate) session: Arc<Mutex<Session>>,
-    pub(crate) session_id: SessionId,
-    pub(crate) request_id: RequestId,
+    pub(crate) session: Arc<Mutex<SessionState>>,
     pub(crate) prompt: String,
     pub(crate) cancelled: Arc<Notify>,
-    pub(crate) outgoing: mpsc::Sender<Vec<u8>>,
+    pub(crate) events: mpsc::Sender<TurnEvent>,
 }
 
 enum Ending {
@@ -36,11 +33,11 @@ enum Ending {
 }
 
 #[derive(Debug)]
-struct ClientGone;
+struct ReceiverGone;
 
 enum StreamFailure {
     Provider(ProviderError),
-    ClientGone,
+    ReceiverGone,
 }
 
 impl From<ProviderError> for StreamFailure {
@@ -49,12 +46,13 @@ impl From<ProviderError> for StreamFailure {
     }
 }
 
-impl From<ClientGone> for StreamFailure {
-    fn from(_: ClientGone) -> Self {
-        Self::ClientGone
+impl From<ReceiverGone> for StreamFailure {
+    fn from(_: ReceiverGone) -> Self {
+        Self::ReceiverGone
     }
 }
 
+/// Runs a turn to its end and reports it through the turn's events.
 pub(crate) async fn run_turn(turn: Turn) {
     let (provider, mut messages) = {
         let session = turn
@@ -69,20 +67,19 @@ pub(crate) async fn run_turn(turn: Turn) {
         reasoning: None,
     });
 
-    let mut output = TurnOutput::new(turn.session_id, turn.outgoing.clone());
+    let mut output = TurnOutput::new(turn.events.clone());
     let ending = tokio::select! {
         biased;
         () = turn.cancelled.notified() => Ending::Cancelled,
         reply = stream_reply(&provider, &messages, &mut output) => match reply {
             Ok(end) => Ending::Finished(end),
             Err(StreamFailure::Provider(cause)) => Ending::Failed(cause),
-            Err(StreamFailure::ClientGone) => Ending::Cancelled,
+            Err(StreamFailure::ReceiverGone) => Ending::Cancelled,
         },
-        () = send_heartbeats(&turn.outgoing, HEARTBEAT_INTERVAL) => Ending::Cancelled,
     };
     output.finish().await;
 
-    let result = {
+    let last = {
         let mut session = turn
             .session
             .lock()
@@ -98,38 +95,21 @@ pub(crate) async fn run_turn(turn: Turn) {
                     });
                     session.messages = messages;
                 }
-                stop_reason(match end {
+                TurnEvent::Ended(match end {
                     ReplyEnd::Complete => StopReason::EndTurn,
                     ReplyEnd::OutputLimit => StopReason::MaxTokens,
                     ReplyEnd::Refused => StopReason::Refusal,
                 })
             }
-            Ending::Cancelled => stop_reason(StopReason::Cancelled),
+            Ending::Cancelled => TurnEvent::Ended(StopReason::Cancelled),
             Ending::Failed(cause) => {
                 let (failure, status) = cause.log_fields();
                 tracing::warn!(failure, status, "a turn failed");
-                Err(Error::new(INTERNAL_ERROR, cause.to_string()))
+                TurnEvent::Failed(cause.to_string())
             }
         }
     };
-    let _ = turn
-        .outgoing
-        .send(jsonrpc::response_line(turn.request_id, result))
-        .await;
-}
-
-fn stop_reason(stop_reason: StopReason) -> Result<Value, Error> {
-    serde_json::to_value(PromptResponse::new(stop_reason)).map_err(|_| Error::internal_error())
-}
-
-async fn send_heartbeats(outgoing: &mpsc::Sender<Vec<u8>>, interval: Duration) {
-    loop {
-        sleep(interval).await;
-        let line = jsonrpc::notification_line(jsonrpc::ALIVE_METHOD, json!({}));
-        if outgoing.send(line).await.is_err() {
-            return;
-        }
-    }
+    let _ = turn.events.send(last).await;
 }
 
 async fn stream_reply(
@@ -173,8 +153,7 @@ struct OpenToolCall {
 }
 
 struct TurnOutput {
-    session_id: SessionId,
-    outgoing: mpsc::Sender<Vec<u8>>,
+    events: mpsc::Sender<TurnEvent>,
     run: Option<OpenRun>,
     tool_calls: Vec<OpenToolCall>,
     text: String,
@@ -182,10 +161,9 @@ struct TurnOutput {
 }
 
 impl TurnOutput {
-    fn new(session_id: SessionId, outgoing: mpsc::Sender<Vec<u8>>) -> Self {
+    fn new(events: mpsc::Sender<TurnEvent>) -> Self {
         Self {
-            session_id,
-            outgoing,
+            events,
             run: None,
             tool_calls: Vec::new(),
             text: String::new(),
@@ -193,7 +171,7 @@ impl TurnOutput {
         }
     }
 
-    async fn accept(&mut self, event: ProviderEvent) -> Result<(), ClientGone> {
+    async fn accept(&mut self, event: ProviderEvent) -> Result<(), ReceiverGone> {
         match event {
             ProviderEvent::Reasoning(delta) => {
                 self.extend_run(RunKind::Reasoning, &delta).await?;
@@ -224,7 +202,7 @@ impl TurnOutput {
         }
     }
 
-    async fn extend_run(&mut self, kind: RunKind, delta: &str) -> Result<(), ClientGone> {
+    async fn extend_run(&mut self, kind: RunKind, delta: &str) -> Result<(), ReceiverGone> {
         if self.run.as_ref().is_some_and(|run| run.kind != kind) {
             self.send_run().await?;
         }
@@ -242,7 +220,7 @@ impl TurnOutput {
         index: u64,
         id: Option<String>,
         name: Option<String>,
-    ) -> Result<(), ClientGone> {
+    ) -> Result<(), ReceiverGone> {
         self.send_run().await?;
         let id = id.unwrap_or_else(|| format!("call-{index}"));
         let tool_call = ToolCall::new(id.clone(), name.unwrap_or_default())
@@ -257,7 +235,7 @@ impl TurnOutput {
         Ok(())
     }
 
-    async fn send_run(&mut self) -> Result<(), ClientGone> {
+    async fn send_run(&mut self) -> Result<(), ReceiverGone> {
         if let Some(run) = &self.run {
             let chunk = ContentChunk::new(ContentBlock::from(run.text.clone()));
             let update = match run.kind {
@@ -283,15 +261,11 @@ impl TurnOutput {
         }
     }
 
-    async fn send_update(&self, update: SessionUpdate) -> Result<(), ClientGone> {
-        let notification = SessionNotification::new(self.session_id.clone(), update);
-        self.outgoing
-            .send(jsonrpc::notification_line(
-                CLIENT_METHOD_NAMES.session_update,
-                notification,
-            ))
+    async fn send_update(&self, update: SessionUpdate) -> Result<(), ReceiverGone> {
+        self.events
+            .send(TurnEvent::Update(Box::new(update)))
             .await
-            .map_err(|_| ClientGone)
+            .map_err(|_| ReceiverGone)
     }
 }
 
@@ -299,30 +273,16 @@ impl TurnOutput {
 mod tests {
     use super::*;
 
-    fn output() -> (TurnOutput, mpsc::Receiver<Vec<u8>>) {
-        let (outgoing, received) = mpsc::channel(16);
-        (TurnOutput::new(SessionId::new("s"), outgoing), received)
+    fn output() -> (TurnOutput, mpsc::Receiver<TurnEvent>) {
+        let (events, received) = mpsc::channel(16);
+        (TurnOutput::new(events), received)
     }
 
-    fn next_update(received: &mut mpsc::Receiver<Vec<u8>>) -> Value {
-        let line = received.try_recv().unwrap();
-        serde_json::from_slice::<Value>(&line).unwrap()["params"]["update"].clone()
-    }
-
-    #[tokio::test]
-    async fn heartbeats_repeat_and_stop_when_the_client_is_gone() {
-        let (outgoing, mut received) = mpsc::channel(4);
-        let beats = tokio::spawn(async move {
-            send_heartbeats(&outgoing, Duration::from_millis(1)).await;
-        });
-        for _ in 0..2 {
-            let line = received.recv().await.unwrap();
-            let message: Value = serde_json::from_slice(&line).unwrap();
-            assert_eq!(message["method"], "_kiri/alive");
-            assert!(message.get("id").is_none());
-        }
-        drop(received);
-        beats.await.unwrap();
+    fn next_update(received: &mut mpsc::Receiver<TurnEvent>) -> Value {
+        let Ok(TurnEvent::Update(update)) = received.try_recv() else {
+            panic!("no update");
+        };
+        serde_json::to_value(update).unwrap()
     }
 
     #[tokio::test]

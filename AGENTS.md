@@ -6,18 +6,18 @@ one-week sprints.
 
 ## Stack
 
-- Rust, in a Cargo workspace (ADR 0001): `crates/kiri-core`, `crates/kiri-tui`, `crates/kiri`, `xtask`.
+- Rust, in a Cargo workspace (ADR 0001): `crates/kiri-core`, `crates/kiri-tui`, `crates/kiri`.
 - Every dependency, the toolchain, the release targets, and what stays in the standard library are in
   `docs/decisions/0002-stack.md`. A dependency not listed there is added to it before the code uses it.
 
 ## Programming languages & scripts
 
 - Application code: Rust.
-- Repo scripts: Rust, as `cargo xtask`. No shell scripts.
+- Repo scripts: Rust, as a `cargo xtask` crate created with the first script. No shell scripts.
 
 ## Architecture
 
-Decided in ADR 0001 and ADR 0003. Built so far: the daemon on demand and `initialize` (#14), restricted to its OS user (#15), a text answer streamed from an OpenAI-compatible endpoint (#16), reasoning and tool calls in arrival order, in batches of about 10 ms (#17), the native catalog with request parameters (#18), and every failure reported with its cause (#19); the rest of this section is the target.
+Decided in ADR 0001 and ADR 0003. Built so far: the engine in the interface's process, with `kiri acp` serving ACP on stdio; a text answer streamed from an OpenAI-compatible endpoint; reasoning and tool calls in arrival order, in batches of about 10 ms; the native catalog with request parameters; and every failure reported with its cause. The rest of this section is the target.
 
 - Process model: the TUI, `kiri -p`, and `kiri acp` each run the engine in their own process. There is no
   daemon. A session is saved under `~/.kiri` as it runs and resumes from there; a closed terminal ends the
@@ -75,30 +75,14 @@ text is English until OQ-02 decides on localization.
 
 - `.claude/settings.json` runs `cargo fmt && cargo clippy --quiet` after every Edit, Write, or MultiEdit,
   on any file, not only `.rs`.
-- The Windows pipe name depends on the user's SID, not on the home. Tests that start a daemon therefore run one
-  at a time, and each waits for the daemon's lock to free before ending.
-- The daemon holds its lock until after it removes the socket, so an exiting daemon never deletes the socket of
-  the next one.
-- A Unix socket path of exactly the system's limit does not fit: `sun_path` also holds the terminating NUL.
 - `kiri` ends its runtime with `shutdown_background`, because tokio's stdin holds a blocking thread that a normal
-  drop would wait for. It spawns the daemon through `tokio::process`, whose reaper keeps a daemon that lost the
-  lock from staying a zombie.
-
-- The pipe's security descriptor names its owner. Left to the default, an elevated process creates the pipe owned by
-  Administrators, and the client refuses its own daemon.
-- `cargo xtask cross-user` keeps its home under `/tmp` and not `$TMPDIR`: on macOS `$TMPDIR` is private to its user,
-  so `nobody` could not cross it even with the modes widened.
-- A daemon with an invalid environment drops its listener and waits for `serve`'s confirmation before it sends the
-  error. Sent first, the error lets a fixed client reach the old daemon before it stops listening.
-- A turn updates the conversation and clears `running_turn` before its answer goes out. Otherwise a client's
+  drop would wait for.
+- A turn updates the conversation and clears `running_turn` before its last event goes out. Otherwise a client's
   immediate next prompt gets "A turn is already running in this session."
 - A batch is cleared only after its `send` returns, and a tool call is recorded only after its own. `run_turn`'s
   `select!` can drop the stream mid-send, and `finish` then sends what is still held, without repeating anything.
-- A refusal happens inside `Listener::accept`, so `serve` never sees it. Counted as a client, it would keep a daemon
-  with no real client alive forever.
-- `reqwest`'s read timeout restarts when the headers arrive, and SSE comments reset it without reaching `eventsource-stream`'s
-  events. The daemon can stay silent past 70 seconds on a healthy turn, so `_kiri/alive` is what keeps the client from
-  calling the connection lost.
+- `reqwest`'s read timeout restarts when the headers arrive, and SSE comments reset it without reaching
+  `eventsource-stream`'s events, so a healthy turn can stay silent past the 60-second idle timeout.
 
 ## Project skills
 

@@ -1,3 +1,5 @@
+//! Newline-delimited framing, with a bound on the length of a line.
+
 use std::io;
 
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt};

@@ -31,7 +31,7 @@ pub(crate) struct Config {
 }
 
 #[derive(Debug, Error, PartialEq)]
-pub(crate) enum ConfigError {
+pub enum ConfigError {
     #[error("Set KIRI_BASE_URL, KIRI_API_KEY, and KIRI_MODEL before opening Kiri. Missing: {0}.")]
     Missing(String),
     #[error("{name} is longer than {limit} bytes.")]

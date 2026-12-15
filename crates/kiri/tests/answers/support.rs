@@ -1,15 +1,13 @@
-use std::fs::{self, File};
+use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver};
-use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-static ONE_DAEMON_AT_A_TIME: Mutex<()> = Mutex::new(());
 static NEXT_HOME: AtomicU32 = AtomicU32::new(0);
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -24,18 +22,14 @@ const KIRI_VARIABLES: [&str; 6] = [
 
 pub struct TestHome {
     pub path: PathBuf,
-    _turn: MutexGuard<'static, ()>,
 }
 
 impl TestHome {
     pub fn new() -> Self {
-        let turn = ONE_DAEMON_AT_A_TIME
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let unique = NEXT_HOME.fetch_add(1, Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!("k-{}-{unique}", std::process::id()));
         fs::create_dir_all(&path).unwrap();
-        Self { path, _turn: turn }
+        Self { path }
     }
 
     pub fn kiri(&self, arguments: &[&str]) -> Command {
@@ -66,64 +60,15 @@ impl TestHome {
     }
 
     pub fn log_path(&self) -> PathBuf {
-        self.kiri_dir().join("logs").join("daemon.jsonl")
+        self.kiri_dir().join("logs").join("kiri.jsonl")
     }
 
     pub fn log(&self) -> String {
         fs::read_to_string(self.log_path()).unwrap_or_default()
     }
 
-    pub fn started_daemons(&self) -> usize {
-        self.log().matches("daemon started").count()
-    }
-
-    pub fn wait_until(&self, condition: impl Fn() -> bool) {
-        wait_until(condition);
-    }
-
-    pub fn wait_for_daemon_exit(&self) {
-        let lock_path = self.kiri_dir().join("daemon.lock");
-        self.wait_until(|| {
-            File::options()
-                .write(true)
-                .open(&lock_path)
-                .is_ok_and(|lock| lock.try_lock().is_ok())
-        });
-    }
-
-    pub fn start_daemon_on(&self, base_url: &str) -> Child {
-        let daemon = self.kiri_on(base_url, &["daemon"]).spawn().unwrap();
-        self.wait_until(|| self.started_daemons() > 0);
-        daemon
-    }
-
-    pub fn raw_client(&self) -> RawClient {
-        let mut client = RawClient {
-            stream: BufReader::new(self.open_endpoint().unwrap()),
-        };
-        let answer = client.call(0, "initialize", json!({"protocolVersion": 1}));
-        assert_eq!(answer["result"]["protocolVersion"], 1);
-        client
-    }
-
-    #[cfg(unix)]
-    pub fn open_endpoint(&self) -> std::io::Result<Stream> {
-        let stream = Stream::connect(self.kiri_dir().join("daemon.sock"))?;
-        stream.set_read_timeout(Some(READ_TIMEOUT))?;
-        Ok(stream)
-    }
-
-    #[cfg(windows)]
-    pub fn open_endpoint(&self) -> std::io::Result<Stream> {
-        let output = Command::new("whoami")
-            .args(["/user", "/fo", "csv", "/nh"])
-            .output()?;
-        let line = String::from_utf8_lossy(&output.stdout);
-        let sid = line.trim().rsplit(',').next().unwrap_or_default();
-        File::options()
-            .read(true)
-            .write(true)
-            .open(format!(r"\\.\pipe\kiri-{}", sid.trim_matches('"')))
+    pub fn raw_client(&self, base_url: &str) -> RawClient {
+        RawClient::start(self.kiri_on(base_url, &["acp"]))
     }
 }
 
@@ -141,18 +86,37 @@ pub fn wait_until(condition: impl Fn() -> bool) {
     }
 }
 
-#[cfg(unix)]
-type Stream = std::os::unix::net::UnixStream;
-#[cfg(windows)]
-type Stream = File;
-
 pub struct RawClient {
-    stream: BufReader<Stream>,
+    child: Child,
+    stdin: Option<ChildStdin>,
+    lines: Receiver<String>,
 }
 
 impl RawClient {
+    pub fn start(mut command: Command) -> Self {
+        let mut child = command.spawn().unwrap();
+        let stdin = child.stdin.take();
+        let stdout = child.stdout.take().unwrap();
+        let (lines, received) = mpsc::channel();
+        std::thread::spawn(move || {
+            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                if lines.send(line).is_err() {
+                    return;
+                }
+            }
+        });
+        let mut client = Self {
+            child,
+            stdin,
+            lines: received,
+        };
+        let answer = client.call(0, "initialize", json!({"protocolVersion": 1}));
+        assert_eq!(answer["result"]["protocolVersion"], 1);
+        client
+    }
+
     pub fn write(&mut self, bytes: &[u8]) -> std::io::Result<()> {
-        self.stream.get_mut().write_all(bytes)
+        self.stdin.as_mut().unwrap().write_all(bytes)
     }
 
     pub fn send(&mut self, message: Value) {
@@ -166,11 +130,8 @@ impl RawClient {
     }
 
     pub fn read(&mut self) -> Option<Value> {
-        let mut line = String::new();
-        match self.stream.read_line(&mut line) {
-            Ok(0) | Err(_) => None,
-            Ok(_) => Some(serde_json::from_str(&line).unwrap()),
-        }
+        let line = self.lines.recv_timeout(READ_TIMEOUT).ok()?;
+        Some(serde_json::from_str(&line).unwrap())
     }
 
     pub fn read_answer_to(&mut self, id: i64) -> Value {
@@ -196,6 +157,18 @@ impl RawClient {
             json!({"cwd": absolute_path(), "mcpServers": []}),
         );
         answer["result"]["sessionId"].as_str().unwrap().to_owned()
+    }
+
+    pub fn end(mut self) {
+        drop(self.stdin.take());
+        assert_eq!(self.child.wait().unwrap().code(), Some(0));
+    }
+}
+
+impl Drop for RawClient {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
     }
 }
 
@@ -251,11 +224,6 @@ impl Client {
         let stdin = self.stdin.as_mut().unwrap();
         stdin.write_all(line.as_bytes()).unwrap();
         stdin.write_all(b"\n").unwrap();
-    }
-
-    pub fn kill(mut self) {
-        self.child.kill().unwrap();
-        self.child.wait().unwrap();
     }
 
     pub fn end(mut self) {

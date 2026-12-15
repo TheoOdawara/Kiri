@@ -1,10 +1,9 @@
-mod daemon_start;
+//! The `kiri` binary: the interactive interface by default, and `kiri acp` for IDEs.
 
 use std::process::ExitCode;
 
-use anyhow::{Result, anyhow};
 use clap::{Parser, Subcommand};
-use kiri_core::protocol::Endpoint;
+use kiri_core::session::Engine;
 
 #[derive(Parser)]
 #[command(name = "kiri", version, about)]
@@ -15,34 +14,37 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Hosts the sessions of this user. Clients start it on their own.
-    Daemon,
+    /// Speaks the Agent Client Protocol on stdin and stdout, for an IDE.
+    Acp,
 }
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    if let Err(cause) = kiri_core::logging::start() {
+        eprintln!("{cause}");
+        return ExitCode::FAILURE;
+    }
     let runtime =
         tokio::runtime::Runtime::new().expect("the OS provides threads and an event queue");
     let exit_code = runtime.block_on(async {
         match cli.command {
-            Some(Command::Daemon) => kiri_core::daemon::run().await,
-            None => match run_client().await {
-                Ok(()) => ExitCode::SUCCESS,
-                Err(cause) => {
-                    eprintln!("{cause}");
-                    ExitCode::FAILURE
-                }
+            Some(Command::Acp) => {
+                kiri_core::protocol::serve_stdio(Engine::from_env()).await;
+                Ok(())
+            }
+            None => match Engine::from_env() {
+                Ok(engine) => kiri_tui::line_client::run(engine).await,
+                Err(cause) => Err(cause.into()),
             },
         }
     });
+    // tokio's stdin holds a blocking thread that a normal drop of the runtime would wait for.
     runtime.shutdown_background();
-    exit_code
-}
-
-async fn run_client() -> Result<()> {
-    let endpoint = Endpoint::resolve()?;
-    let executable = std::env::current_exe()
-        .map_err(|cause| anyhow!("Could not start the Kiri daemon: {cause}"))?;
-    let connection = daemon_start::reach(&endpoint, &executable).await?;
-    kiri_tui::line_client::run(connection).await
+    match exit_code {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(cause) => {
+            eprintln!("{cause}");
+            ExitCode::FAILURE
+        }
+    }
 }
