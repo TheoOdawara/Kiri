@@ -71,8 +71,8 @@ impl TestHome {
         fs::read_to_string(self.log_path()).unwrap_or_default()
     }
 
-    pub(crate) fn raw_client(&self, base_url: &str) -> RawClient {
-        RawClient::start(self.kiri_on(base_url, &["acp"]))
+    pub(crate) fn acp_client(&self, base_url: &str) -> AcpClient {
+        AcpClient::start(self.kiri_on(base_url, &["acp"]))
     }
 }
 
@@ -90,13 +90,13 @@ pub(crate) fn wait_until(condition: impl Fn() -> bool) {
     }
 }
 
-pub(crate) struct RawClient {
+pub(crate) struct AcpClient {
     child: Child,
     stdin: Option<ChildStdin>,
     lines: Receiver<String>,
 }
 
-impl RawClient {
+impl AcpClient {
     pub(crate) fn start(mut command: Command) -> Self {
         let mut child = command.spawn().unwrap();
         let stdin = child.stdin.take();
@@ -169,7 +169,7 @@ impl RawClient {
     }
 }
 
-impl Drop for RawClient {
+impl Drop for AcpClient {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
@@ -180,13 +180,13 @@ pub(crate) fn absolute_path() -> PathBuf {
     std::env::temp_dir()
 }
 
-pub(crate) struct Client {
+pub(crate) struct LineClient {
     child: Child,
     stdin: Option<ChildStdin>,
     stdout: Receiver<u8>,
 }
 
-impl Client {
+impl LineClient {
     pub(crate) fn start(mut command: Command) -> Self {
         let mut child = command.spawn().unwrap();
         let stdin = child.stdin.take();
@@ -262,7 +262,7 @@ pub(crate) fn tool_call_arguments(arguments: &str) -> Part {
     Part::Delta(json!({"tool_calls": [{"index": 0, "function": {"arguments": arguments}}]}))
 }
 
-pub(crate) fn updates_until_answer(client: &mut RawClient, id: i64) -> (Vec<Value>, Value) {
+pub(crate) fn updates_until_answer(client: &mut AcpClient, id: i64) -> (Vec<Value>, Value) {
     let mut updates = Vec::new();
     loop {
         let message = client

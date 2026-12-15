@@ -1,7 +1,7 @@
 use serde_json::json;
 
 use crate::fake_endpoint::{FakeEndpoint, Part};
-use crate::support::{Client, RawClient, TestHome, absolute_path, error_of};
+use crate::support::{AcpClient, LineClient, TestHome, absolute_path, error_of};
 
 #[test]
 fn an_invalid_configuration_stops_the_client_with_the_cause() {
@@ -111,7 +111,7 @@ fn a_catalog_setting_is_sent_in_its_model_format_and_reasoning_replays_by_catalo
         ]);
         let mut command = home.kiri_on(&endpoint.base_url, &[]);
         command.env("KIRI_MODEL", model).env(variable, value);
-        let mut client = Client::start(command);
+        let mut client = LineClient::start(command);
         client.read_until("> ");
 
         client.send_line("first prompt");
@@ -143,7 +143,7 @@ fn a_model_outside_the_catalog_replays_no_reasoning_and_takes_the_pass_through_u
         "KIRI_REQUEST_PARAMS",
         r#"{"chat_template_kwargs":{"enable_thinking":true},"temperature":0.2}"#,
     );
-    let mut client = Client::start(command);
+    let mut client = LineClient::start(command);
     client.read_until("> ");
 
     client.send_line("first prompt");
@@ -177,7 +177,7 @@ fn the_pass_through_overrides_the_catalog() {
         .env("KIRI_MODEL", "deepseek-v4-pro")
         .env("KIRI_REASONING_EFFORT", "high")
         .env("KIRI_REQUEST_PARAMS", r#"{"reasoning_effort":"max"}"#);
-    let mut client = Client::start(command);
+    let mut client = LineClient::start(command);
     client.read_until("> ");
 
     client.send_line("hello");
@@ -263,7 +263,7 @@ fn an_invalid_configuration_answers_each_new_session_with_the_cause() {
     let home = TestHome::new();
     let mut command = home.kiri(&["acp"]);
     command.env_remove("KIRI_API_KEY");
-    let mut client = RawClient::start(command);
+    let mut client = AcpClient::start(command);
 
     let answer = client.call(
         1,

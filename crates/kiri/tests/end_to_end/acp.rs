@@ -4,14 +4,14 @@ use serde_json::json;
 
 use crate::fake_endpoint::{FakeEndpoint, Part};
 use crate::support::{
-    RawClient, TestHome, chunk_texts, error_of, text_prompt, tool_call_start, updates_until_answer,
+    AcpClient, TestHome, chunk_texts, error_of, text_prompt, tool_call_start, updates_until_answer,
 };
 
 #[test]
 fn closing_stdin_ends_kiri_acp_and_its_request() {
     let home = TestHome::new();
     let endpoint = FakeEndpoint::answering(vec![Part::Text("first "), Part::Hold]);
-    let mut client = home.raw_client(&endpoint.base_url);
+    let mut client = home.acp_client(&endpoint.base_url);
     let session = client.new_session(1);
 
     client.request(2, "session/prompt", text_prompt(&session, "hello"));
@@ -25,7 +25,7 @@ fn closing_stdin_ends_kiri_acp_and_its_request() {
 fn protocol_misuse_gets_the_specified_answers() {
     let home = TestHome::new();
     let endpoint = FakeEndpoint::answering(vec![Part::Hold]);
-    let mut client = home.raw_client(&endpoint.base_url);
+    let mut client = home.acp_client(&endpoint.base_url);
     let session = client.new_session(1);
 
     let relative_cwd = client.call(
@@ -67,7 +67,7 @@ fn protocol_misuse_gets_the_specified_answers() {
         (-32602, "A turn is already running in this session.")
     );
 
-    let mut other = home.raw_client(&endpoint.base_url);
+    let mut other = home.acp_client(&endpoint.base_url);
     let foreign = other.call(1, "session/prompt", text_prompt(&session, "hello"));
     assert_eq!(
         error_of(&foreign),
@@ -81,7 +81,7 @@ fn protocol_misuse_gets_the_specified_answers() {
     client.end();
 }
 
-fn drop_after_an_oversized_line(mut client: RawClient) {
+fn drop_after_an_oversized_line(mut client: AcpClient) {
     let _ = client.write(&vec![b'x'; 16 * 1024 * 1024 + 1]);
     assert_eq!(client.read(), None);
 }
@@ -90,7 +90,7 @@ fn drop_after_an_oversized_line(mut client: RawClient) {
 fn a_resource_link_reaches_the_endpoint_as_its_uri() {
     let home = TestHome::new();
     let endpoint = FakeEndpoint::answering(vec![Part::Text("reply")]);
-    let mut client = home.raw_client(&endpoint.base_url);
+    let mut client = home.acp_client(&endpoint.base_url);
     let session = client.new_session(1);
 
     let answer = client.call(
@@ -118,7 +118,7 @@ fn both_reasoning_fields_arrive_as_thought_chunks() {
             Part::Delta(json!({ field: "thought" })),
             Part::Text("reply"),
         ]);
-        let mut client = home.raw_client(&endpoint.base_url);
+        let mut client = home.acp_client(&endpoint.base_url);
         let session = client.new_session(1);
 
         client.request(2, "session/prompt", text_prompt(&session, "hello"));
@@ -150,7 +150,7 @@ fn batching_reduces_the_events_and_keeps_the_text() {
         script.push(Part::UntilElapsed(Duration::from_millis(number)));
     }
     let endpoint = FakeEndpoint::answering(script);
-    let mut client = home.raw_client(&endpoint.base_url);
+    let mut client = home.acp_client(&endpoint.base_url);
     let session = client.new_session(1);
 
     client.request(2, "session/prompt", text_prompt(&session, "hello"));
@@ -170,7 +170,7 @@ fn a_cancel_sends_the_open_text_and_fails_the_open_tool_call_before_the_answer()
         Part::Text("partial"),
         Part::Hold,
     ]);
-    let mut client = home.raw_client(&endpoint.base_url);
+    let mut client = home.acp_client(&endpoint.base_url);
     let session = client.new_session(1);
 
     client.request(2, "session/prompt", text_prompt(&session, "hello"));
@@ -201,7 +201,7 @@ fn a_broken_stream_sends_the_open_text_and_fails_the_open_tool_call_before_the_e
         Part::Text("partial"),
         Part::BreakStream,
     ]);
-    let mut client = home.raw_client(&endpoint.base_url);
+    let mut client = home.acp_client(&endpoint.base_url);
     let session = client.new_session(1);
 
     client.request(2, "session/prompt", text_prompt(&session, "hello"));
@@ -226,7 +226,7 @@ fn a_broken_stream_sends_the_open_text_and_fails_the_open_tool_call_before_the_e
 fn a_cancel_closes_the_request_and_leaves_the_conversation_unchanged() {
     let home = TestHome::new();
     let endpoint = FakeEndpoint::answering(vec![Part::Hold, Part::Text("reply")]);
-    let mut client = home.raw_client(&endpoint.base_url);
+    let mut client = home.acp_client(&endpoint.base_url);
     let session = client.new_session(1);
 
     client.request(

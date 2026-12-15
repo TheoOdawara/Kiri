@@ -1,14 +1,14 @@
 use serde_json::json;
 
 use crate::fake_endpoint::{FakeEndpoint, Part};
-use crate::support::{Client, NO_TOOLS_YET, TestHome, tool_call_arguments, tool_call_start};
+use crate::support::{LineClient, NO_TOOLS_YET, TestHome, tool_call_arguments, tool_call_start};
 
 #[test]
 fn a_prompt_streams_the_reply_in_pieces() {
     let home = TestHome::new();
     let endpoint =
         FakeEndpoint::answering(vec![Part::Text("first "), Part::Hold, Part::Text("second")]);
-    let mut client = Client::start(home.kiri_on(&endpoint.base_url, &[]));
+    let mut client = LineClient::start(home.kiri_on(&endpoint.base_url, &[]));
 
     client.read_until("> ");
     client.send_line("hello");
@@ -37,7 +37,7 @@ fn a_prompt_streams_the_reply_in_pieces() {
 fn a_later_prompt_carries_the_conversation() {
     let home = TestHome::new();
     let endpoint = FakeEndpoint::answering(vec![Part::Text("reply")]);
-    let mut client = Client::start(home.kiri_on(&endpoint.base_url, &[]));
+    let mut client = LineClient::start(home.kiri_on(&endpoint.base_url, &[]));
     client.read_until("> ");
 
     client.send_line("first prompt");
@@ -67,7 +67,7 @@ fn reasoning_text_and_a_tool_call_show_in_arrival_order_before_the_turn_ends() {
         tool_call_start("call_a", "lookup", ""),
         Part::Hold,
     ]);
-    let mut client = Client::start(home.kiri_on(&endpoint.base_url, &[]));
+    let mut client = LineClient::start(home.kiri_on(&endpoint.base_url, &[]));
 
     client.read_until("> ");
     client.send_line("hello");
@@ -99,7 +99,7 @@ fn a_tool_call_in_fragments_shows_joined_and_stays_out_of_the_history() {
         tool_call_start("call_a", "lookup", "{\"pa"),
         tool_call_arguments("th\":\"a\"}"),
     ]);
-    let mut client = Client::start(home.kiri_on(&endpoint.base_url, &[]));
+    let mut client = LineClient::start(home.kiri_on(&endpoint.base_url, &[]));
 
     client.read_until("> ");
     client.send_line("first");
@@ -131,7 +131,7 @@ fn a_reply_with_no_text_adds_nothing_to_the_conversation() {
         Part::Delta(json!({"reasoning": "thought"})),
         tool_call_start("call_a", "lookup", "{}"),
     ]);
-    let mut client = Client::start(home.kiri_on(&endpoint.base_url, &[]));
+    let mut client = LineClient::start(home.kiri_on(&endpoint.base_url, &[]));
 
     client.read_until("> ");
     client.send_line("first");

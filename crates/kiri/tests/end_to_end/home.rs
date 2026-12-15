@@ -1,11 +1,13 @@
 use std::fs;
 
-use crate::support::{Client, TestHome};
+use crate::support::TestHome;
 
 #[cfg(unix)]
 #[test]
 fn kiri_leaves_its_directory_and_log_to_the_owner_alone() {
     use std::os::unix::fs::PermissionsExt;
+
+    use crate::support::LineClient;
 
     let home = TestHome::new();
     let mode_of =
@@ -15,7 +17,7 @@ fn kiri_leaves_its_directory_and_log_to_the_owner_alone() {
     fs::set_permissions(home.log_path(), fs::Permissions::from_mode(0o644)).unwrap();
     fs::set_permissions(home.kiri_dir(), fs::Permissions::from_mode(0o755)).unwrap();
 
-    let mut client = Client::start(home.kiri(&[]));
+    let mut client = LineClient::start(home.kiri(&[]));
     client.read_until("> ");
 
     assert_eq!(mode_of(home.kiri_dir()), 0o700);

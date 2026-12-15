@@ -3,11 +3,11 @@ use std::time::Duration;
 use serde_json::json;
 
 use crate::fake_endpoint::{FakeEndpoint, Part};
-use crate::support::{Client, TestHome};
+use crate::support::{LineClient, TestHome};
 
 fn stderr_of_one_prompt(base_url: &str) -> String {
     let home = TestHome::new();
-    let mut client = Client::start(home.kiri_on(base_url, &[]));
+    let mut client = LineClient::start(home.kiri_on(base_url, &[]));
     client.read_until("> ");
     client.send_line("hello");
     client.read_until("> ");
@@ -59,7 +59,7 @@ fn an_endpoint_refusal_prints_its_message_and_returns_to_the_prompt() {
 fn a_refused_prompt_stays_out_of_the_next_request() {
     let home = TestHome::new();
     let endpoint = FakeEndpoint::refusing(400, "unknown parameter");
-    let mut client = Client::start(home.kiri_on(&endpoint.base_url, &[]));
+    let mut client = LineClient::start(home.kiri_on(&endpoint.base_url, &[]));
     client.read_until("> ");
 
     client.send_line("first prompt");
@@ -80,7 +80,7 @@ fn a_closed_port_prints_the_cause_and_kiri_stays_up() {
     let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
     drop(listener);
     let home = TestHome::new();
-    let mut client = Client::start(home.kiri_on(&base_url, &[]));
+    let mut client = LineClient::start(home.kiri_on(&base_url, &[]));
     client.read_until("> ");
 
     client.send_line("first");
@@ -134,7 +134,7 @@ fn the_output_limit_keeps_the_partial_reply_and_a_refusal_keeps_nothing() {
         Part::Event(r#"{"choices":[{"delta":{},"finish_reason":"length"}]}"#),
         Part::BreakStream,
     ]);
-    let mut client = Client::start(home.kiri_on(&endpoint.base_url, &[]));
+    let mut client = LineClient::start(home.kiri_on(&endpoint.base_url, &[]));
     client.read_until("> ");
     client.send_line("first");
     client.read_until("partial\nThe model reached its output limit.\n> ");
@@ -157,7 +157,7 @@ fn the_output_limit_keeps_the_partial_reply_and_a_refusal_keeps_nothing() {
         Part::Event(r#"{"choices":[{"delta":{},"finish_reason":"content_filter"}]}"#),
         Part::BreakStream,
     ]);
-    let mut client = Client::start(home.kiri_on(&endpoint.base_url, &[]));
+    let mut client = LineClient::start(home.kiri_on(&endpoint.base_url, &[]));
     client.read_until("> ");
     client.send_line("first");
     client.read_until("partial\nThe model refused to answer.\n> ");
@@ -180,7 +180,7 @@ fn the_key_is_masked_and_the_log_holds_no_content() {
     ]);
     let mut command = home.kiri_on(&endpoint.base_url, &[]);
     command.env("KIRI_REQUEST_PARAMS", r#"{"note":"params-marker"}"#);
-    let mut client = Client::start(command);
+    let mut client = LineClient::start(command);
     client.read_until("> ");
     client.send_line("prompt-marker");
     client.read_until("> ");
@@ -204,7 +204,7 @@ fn the_key_is_masked_and_the_log_holds_no_content() {
 
     let home = TestHome::new();
     let endpoint = FakeEndpoint::refusing(500, "bad key test-key");
-    let mut client = Client::start(home.kiri_on(&endpoint.base_url, &[]));
+    let mut client = LineClient::start(home.kiri_on(&endpoint.base_url, &[]));
     client.read_until("> ");
     client.send_line("hello");
     client.read_until("> ");
@@ -222,7 +222,7 @@ fn the_key_is_masked_and_the_log_holds_no_content() {
 fn real_clock_an_idle_endpoint_fails_after_sixty_seconds() {
     let home = TestHome::new();
     let endpoint = FakeEndpoint::answering(vec![Part::Hold]);
-    let mut client = Client::start(home.kiri_on(&endpoint.base_url, &[]));
+    let mut client = LineClient::start(home.kiri_on(&endpoint.base_url, &[]));
     client.read_until("> ");
     client.send_line("hello");
     client.read_until_within("> ", Duration::from_secs(70));
@@ -245,7 +245,7 @@ fn real_clock_keep_alive_comments_hold_a_turn_past_the_idle_timeout() {
     }
     script.push(Part::Text("reply"));
     let endpoint = FakeEndpoint::answering(script);
-    let mut client = Client::start(home.kiri_on(&endpoint.base_url, &[]));
+    let mut client = LineClient::start(home.kiri_on(&endpoint.base_url, &[]));
     client.read_until("> ");
     client.send_line("hello");
     client.read_until_within("reply\n> ", Duration::from_secs(120));
