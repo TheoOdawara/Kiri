@@ -1,13 +1,13 @@
 # Risks and accepted costs
 
-Each line is a cost [ADR 0001](../decisions/0001-architecture.md) or [ADR 0002](../decisions/0002-stack.md)
-accepted. None is tracked by an issue yet: the first sprint plan opens them.
+Each line is a cost [ADR 0001](../decisions/0001-architecture.md), [ADR 0002](../decisions/0002-stack.md), or
+[ADR 0003](../decisions/0003-in-process-engine.md) accepted. None is tracked by an issue yet: the first sprint plan opens them.
 
 | Risk | Consequence |
 | --- | --- |
-| Daemon lifecycle: start, reattach, idle exit, stale socket | It is Milestone 1 work that comes before any feature |
-| Every client–engine interaction is serialized | Overhead even on one machine |
-| ACP's shape constrains the protocol | Anything outside it becomes a `_kiri/*` extension method |
+| A closed terminal stops the running turn | Resuming the session (FR-CNT-03) keeps the conversation; running Kiri in `tmux` keeps the turn |
+| Sessions talking to each other and subagent attach have no mechanism | Their specs decide one when they leave `Later` |
+| ACP's shape constrains what an IDE sees | Anything outside it becomes a `_kiri/*` extension method |
 | The Claude subscription's loop is not Kiri's | The gate must work through the CLI's hooks, and behavior follows the CLI's release cadence |
 | No in-process code plugins | A plugin that needs code must ship an MCP server |
 | The gate and persistent memory have no module | Their specs must place them before code |

@@ -1,7 +1,7 @@
 # Data model
 
-The conceptual model is inferred from the [requirements](../requirements/README.md) and
-[ADR 0001](../decisions/0001-architecture.md). Specs add attributes as they close; no file layout has been decided.
+The conceptual model is inferred from the [requirements](../requirements/README.md),
+[ADR 0001](../decisions/0001-architecture.md), and [ADR 0003](../decisions/0003-in-process-engine.md). Specs add attributes as they close; no file layout has been decided.
 
 ![Conceptual model](diagrams/conceptual.drawio.svg)
 
@@ -10,7 +10,7 @@ The conceptual model is inferred from the [requirements](../requirements/README.
 | Entity | One instance is | Requirements | Milestone |
 | --- | --- | --- | --- |
 | Project | A directory the user works in | [FR-CNT-03](../requirements/functional/continuity.md#fr-cnt-03) | M1 |
-| Session | One conversation, owned by the daemon | [FR-CNT-01](../requirements/functional/continuity.md#fr-cnt-01) | M1 |
+| Session | One conversation, run by one Kiri process and resumable from disk | [FR-CNT-03](../requirements/functional/continuity.md#fr-cnt-03) | M1 |
 | Message | One entry of a session's conversation | [FR-AGT-01](../requirements/functional/agent.md#fr-agt-01) | M1 |
 | Provider | One configured source of model output | [FR-PRV-09](../requirements/functional/providers.md#fr-prv-09) | M1 |
 | Permission rule | One rule making an action run, ask, or be blocked | [FR-SAF-04](../requirements/functional/safety.md#fr-saf-04) | M1 |
@@ -24,9 +24,9 @@ All are in memory; none reaches a file. From the spec of [#2](../specs/streamed-
 
 | Entity | Attributes |
 | --- | --- |
-| Session | `id` (UUIDv7), `cwd`, `messages` |
+| Session | `id` (UUIDv7), `messages` |
 | Message | `role` (`user` or `assistant`), `text`, optional `reasoning` |
-| Provider | `base_url`, `api_key`, `model`, `request_params`; one instance per daemon, from the environment |
+| Provider | `base_url`, `api_key`, `model`, `request_params`; one instance per Kiri process, from the environment |
 
 ## Relations
 
