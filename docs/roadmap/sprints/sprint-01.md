@@ -34,6 +34,6 @@ inside Kiri belongs to #5 (FR-PRV-09).
 | #3 | Not done: spec closed and published as the epic, with tasks #21, #22, and #23. No code. Carried over. |
 | #4 | Not done: no spec. Carried over. |
 
-#2 took the whole sprint: it also created the Cargo workspace and CI on three systems. The daemon starts by itself
+Epic #2 took the whole sprint: it also created the Cargo workspace and CI on three systems. The daemon starts by itself
 and streams the answer, so the goal stops short of reattaching, which moves to Sprint 2. No requirement or
 architecture change came out of the sprint.
