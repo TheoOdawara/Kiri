@@ -1,7 +1,7 @@
 # kiri-tui
 
 The interactive interface: inline in Milestone 1, full-screen later. It runs turns through `kiri-core`'s
-`session` API and draws their events. Milestone: M1.
+`Engine` and `Session` and draws their events. It exposes only `run(engine)`. Milestone: M1.
 
 ## What it never does
 

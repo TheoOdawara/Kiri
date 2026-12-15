@@ -1,7 +1,8 @@
 # Kiri — Repository Contract
 
 Layers on the global contract. Product truth: `docs/requirements/`. Architecture decisions:
-`docs/decisions/0001-architecture.md`, with its process model replaced by `docs/decisions/0003-in-process-engine.md`. Backlog: <https://github.com/users/TheoOdawara/projects/7>, in
+`docs/decisions/0001-architecture.md`, with its process model replaced by `docs/decisions/0003-in-process-engine.md`
+and the crates' inner shape fixed by `docs/decisions/0004-code-structure.md`. Backlog: <https://github.com/users/TheoOdawara/projects/7>, in
 one-week sprints.
 
 ## Stack
@@ -17,7 +18,7 @@ one-week sprints.
 
 ## Architecture
 
-Decided in ADR 0001 and ADR 0003. Built so far: the engine in the interface's process, with `kiri acp` serving ACP on stdio; a text answer streamed from an OpenAI-compatible endpoint; reasoning and tool calls in arrival order, in batches of about 10 ms; the native catalog with request parameters; and every failure reported with its cause. The rest of this section is the target.
+Decided in ADR 0001, ADR 0003, and ADR 0004. Built so far: the engine in the interface's process, with `kiri acp` serving ACP on stdio; a text answer streamed from an OpenAI-compatible endpoint; reasoning and tool calls in arrival order, in batches of about 10 ms; the native catalog with request parameters; and every failure reported with its cause. The rest of this section is the target.
 
 - Process model: the TUI, `kiri -p`, and `kiri acp` each run the engine in their own process. There is no
   daemon. A session is saved under `~/.kiri` as it runs and resumes from there; a closed terminal ends the
@@ -26,14 +27,12 @@ Decided in ADR 0001 and ADR 0003. Built so far: the engine in the interface's pr
 
 | Crate | Holds | Depends on | Public surface | Label |
 | --- | --- | --- | --- | --- |
-| `kiri-core` | Engine and sessions | no other Kiri crate | ACP types, `_kiri/*` extension methods, and the engine's entry points; the rest is `pub(crate)` | `area:core` |
-| `kiri-tui` | Inline interface (full-screen later) | `kiri-core` | — | `area:tui` |
-| `kiri` | The binary: CLI, `-p`, `acp` | `kiri-core`, `kiri-tui` | — | `area:cli` |
+| `kiri-core` | Engine and sessions | no other Kiri crate | The `pub use` lines of `lib.rs`: ACP types, `_kiri/*` extension methods, and the engine's entry points | `area:core` |
+| `kiri-tui` | Inline interface (full-screen later) | `kiri-core` | `run(engine)` | `area:tui` |
+| `kiri` | The binary: CLI, `-p`, `acp`, in one `main.rs` until a second subcommand | `kiri-core`, `kiri-tui` | — | `area:cli` |
 
 - `kiri-core` is split by capability: `protocol`, `agent`, `provider`, `tools`, `permissions`, `sandbox`, `session`,
-  `extensions`. Modules call each other directly; events exist only at the engine's boundary. A trait
-  exists only with two real implementations: `Provider`, one file per provider in `provider/`, from the second
-  provider on, and `Sandbox`, one file per OS in `sandbox/`, chosen at compile time.
+  `extensions`. Its tree and rules are in `crates/kiri-core/AGENTS.md`.
 - Streaming: SSE bytes → provider events → batches of about 10 ms → engine events.
 - Claude Pro/Max is an agent backend: the user's installed `claude` CLI in `-p` stream-json mode, its
   built-in tools disabled, Kiri's tools served to it through an MCP server, behind a minimum CLI version.
@@ -45,6 +44,9 @@ Decided in ADR 0001 and ADR 0003. Built so far: the engine in the interface's pr
 
 ## Conventions
 
+- A module with submodules is a folder with `mod.rs`, enforced by `clippy::self_named_module_files`. A `pub` item
+  that no other crate can reach fails `unreachable_pub`.
+- Only `kiri-core`'s `env.rs` reads the environment, enforced by `disallowed-methods` in `clippy.toml`.
 - Versions live in `[workspace.dependencies]`, pinned with `=`; `Cargo.lock` is committed and the gates run
   with `--locked`.
 - `kiri-core` errors are `thiserror`, and their `Display` is the user's message, word for word from the spec.

@@ -1,8 +1,8 @@
 # kiri-core
 
-The engine. Its public surface is `session` (`Engine`, `Session`, `Turn`, and `TurnEvent`) for the interface,
-`protocol` (`serve_stdio` and the ACP types it uses; `_kiri/*` extension methods when there are any) for `kiri acp`,
-and `logging` for every process. Milestone: M1.
+The engine. Its public surface is the `pub use` lines of `lib.rs`: `Engine`, `Session`, `Turn`, and `TurnEvent`
+for the interface; `serve_acp` and the ACP schema as `acp` for `kiri acp`, with `_kiri/*` extension methods when
+there are any; and `start_log` for every process. Milestone: M1.
 
 ## What it never does
 
@@ -32,11 +32,12 @@ persistent memory ([FR-CNT-05](../../requirements/functional/continuity.md#fr-cn
 modules and neither is among them; the spec of each decides where it lives.
 
 `env.rs` is the only file that reads the environment. Each process reads its configuration through it once, at
-start, and finds the home directory through it. `logging.rs` secures `~/.kiri` and writes `logs/kiri.jsonl`.
+start, and finds the home directory through it. `home.rs` secures `~/.kiri`, and `log.rs` writes `logs/kiri.jsonl`.
+The tree of every module is in `crates/kiri-core/AGENTS.md`.
 
 ## Changing it safely
 
-- A new provider is one file in `provider/` plus its registration. A new native model is one row of `provider/catalog.rs`.
+- A new provider is one folder in `provider/` plus its registration. A new native model is one row of `provider/catalog.rs`.
 - A new OS sandbox is one file in `sandbox/`.
 - A trait needs two real implementations: today `Provider` and `Sandbox` only.
-- Anything an interface needs enters through `session` or `protocol`; everything else stays `pub(crate)`.
+- Anything an interface needs enters through a `pub use` line of `lib.rs`; everything else stays `pub(crate)`.
