@@ -1,12 +1,18 @@
+//! The catalog of well-known models and their reasoning settings.
+
 use serde_json::{Value, json};
 
+/// How a model's request body switches thinking on or off.
 #[derive(Clone, Copy)]
 pub(crate) enum ThinkingFormat {
+    /// `"thinking": {"type": "enabled"}` or `"disabled"`.
     ThinkingType,
+    /// `"enable_thinking": true` or `false`.
     EnableThinking,
 }
 
 impl ThinkingFormat {
+    /// The body key and value that set thinking.
     pub(crate) fn body_entry(self, enabled: bool) -> (&'static str, Value) {
         match self {
             Self::ThinkingType => {
@@ -18,14 +24,19 @@ impl ThinkingFormat {
     }
 }
 
+/// The body key that carries a reasoning effort.
+pub(crate) const EFFORT_KEY: &str = "reasoning_effort";
+
+/// A family of models and the reasoning settings Kiri sends them.
 pub(crate) struct CatalogEntry {
     ids: &'static [&'static str],
+    /// The efforts the model accepts, empty when it has no effort setting.
     pub(crate) efforts: &'static [&'static str],
+    /// How the model switches thinking, if it can.
     pub(crate) thinking: Option<ThinkingFormat>,
+    /// Whether earlier reasoning goes back to the model with the conversation.
     pub(crate) replays_reasoning: bool,
 }
-
-pub(crate) const EFFORT_KEY: &str = "reasoning_effort";
 
 static CATALOG: [CatalogEntry; 5] = [
     CatalogEntry {
@@ -60,6 +71,7 @@ static CATALOG: [CatalogEntry; 5] = [
     },
 ];
 
+/// The catalog entry of a model, matched by its exact ID.
 pub(crate) fn find(model: &str) -> Option<&'static CatalogEntry> {
     CATALOG.iter().find(|entry| entry.ids.contains(&model))
 }

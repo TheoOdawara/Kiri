@@ -5,10 +5,12 @@ Everything Kiri stores is text: JSONL, TOML, or Markdown. There is no database. 
 
 | Location | Holds |
 | --- | --- |
-| `~/.kiri` | The user's sessions, configuration, memory, and extensions; the daemon's `daemon.lock`, `daemon.sock` on Linux and macOS, and `logs/daemon.jsonl` |
+| `~/.kiri` | The user's sessions, configuration, memory, and extensions; `logs/kiri.jsonl`, shared by every Kiri process |
 | `<project>/.kiri` | The project's configuration and extensions |
 
-Sessions stay in memory until [FR-CNT-03](../../requirements/functional/continuity.md#fr-cnt-03) ships.
+Sessions stay in memory, and end with their process, until
+[FR-CNT-03](../../requirements/functional/continuity.md#fr-cnt-03) ships. A saved session never holds the
+environment of the terminal that ran it.
 
 Text is the choice because the user reads and edits these files with any editor, and a session's JSONL only
 appends. Secrets stay out of configuration, logs, and transcripts

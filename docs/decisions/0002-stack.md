@@ -4,11 +4,13 @@
 - Date: 2026-10-27
 - Amended: 2026-11-01, adds `futures-util` for the spec of [#2](https://github.com/TheoOdawara/Kiri/issues/2), and
   records that Windows compiles only in CI and that streaming fakes are hand-written
+- Amended: 2026-12-14, [ADR 0003](0003-in-process-engine.md) removes the daemon: the JSON-RPC layer serves only stdio,
+  and the reasons for jemalloc, bubblewrap, and the macOS profile no longer rest on it
 
 ## Context
 
-[ADR 0001](0001-architecture.md) settled the shape: a per-user daemon, ACP at the boundary, three crates,
-modules by capability. This ADR settles what the code is built from, one dependency at a time, before the
+[ADR 0001](0001-architecture.md) settled the shape: ACP at the boundary, three crates, modules by capability.
+[ADR 0003](0003-in-process-engine.md) later moved the engine into each interface's process. This ADR settles what the code is built from, one dependency at a time, before the
 first crate exists.
 
 The forces, from `docs/requirements/` (SRS 3.0.0):
@@ -31,7 +33,8 @@ and the docs of Claude Code, Antigravity, Gemini CLI, OpenCode, and Kimi Code.
   `rust-version = "1.99"`. A new Rust release is a `chore` PR with the gates green.
 - Release targets: `x86_64` and `aarch64` of `unknown-linux-musl`, `apple-darwin`, and `pc-windows-msvc`.
   Linux is static musl, so one binary runs on any distribution; on that target only, the global allocator
-  is jemalloc, since musl's allocator contends under the daemon's threads.
+  is jemalloc, since musl's allocator contends under tokio's worker threads, which allocate on every streamed
+  event and every redraw.
 
 ### Dependencies
 
@@ -49,7 +52,7 @@ and the docs of Claude Code, Antigravity, Gemini CLI, OpenCode, and Kimi Code.
 | SSE | `eventsource-stream` | 0.2.3 | |
 | Permission globs | `globset` | 0.4.21 | |
 | Diffs | `similar` | 3.2.1 | |
-| Linux sandbox | `seccompiler` | 0.5.0 | With `bwrap`; Landlock cannot deny connecting to the daemon's socket |
+| Linux sandbox | `seccompiler` | 0.5.0 | With `bwrap`, whose network namespace cuts the whole network; Landlock restricts only TCP ports |
 | macOS keychain | `keyring-core`, `apple-native-keyring-store` | 1.0.1, 1.0.2 | macOS only |
 | Terminal | `crossterm` | 0.29.0 | `event-stream` |
 | Rendering | `ratatui` | 0.30.2 | No default features; crossterm backend; our own inline terminal |
@@ -67,11 +70,9 @@ and the docs of Claude Code, Antigravity, Gemini CLI, OpenCode, and Kimi Code.
 
 ### Our own code, on the standard library
 
-- The JSON-RPC layer under ACP, over the daemon's socket and named pipe. Owner-only access uses file
-  permissions and peer credentials on Unix, and a DACL on Windows.
+- The JSON-RPC layer under ACP, over `kiri acp`'s stdio.
 - Killing a process tree: process groups and `killpg` on Unix, a Job Object on Windows.
-- The macOS sandbox: an SBPL profile generated for `/usr/bin/sandbox-exec`, which also denies the daemon's
-  socket.
+- The macOS sandbox: an SBPL profile generated for `/usr/bin/sandbox-exec`.
 - The Windows sandbox, the model Claude Code's `sandbox-runtime` and Codex share: a dedicated local
   account, a WFP filter keyed on its SID, a write-restricted token, and ACEs on the working tree, set up
   once under UAC.
@@ -120,7 +121,7 @@ Harder, and accepted:
   a Mac cannot compile the Windows target without `cargo-xwin` and LLVM. Windows compiles only in CI, and a Windows
   error shows up after a push.
 - `wiremock` sends a whole body at once, so it cannot hold a stream or see a client close one. The tests that need
-  either use a small HTTP/1.1 server of our own in `crates/kiri/tests/daemon/fake_endpoint.rs`.
+  either use a small HTTP/1.1 server of our own in `crates/kiri/tests/end_to_end/fake_endpoint.rs`.
 - `crossterm` releases slowly; Codex carries four fixes in a fork. The TUI spec checks those cases.
 - Without a code signature, a macOS update can ask once for Keychain access, and Smart App Control can
   block `kiri.exe` on Windows. Both wait on the Distribution spikes.
@@ -131,7 +132,7 @@ Harder, and accepted:
   the standard library and the OS already cover.
 - **The keyring on all three systems (Codex)** — Linux's Secret Service fails over SSH, on servers, and in
   WSL, so the file fallback is needed anyway.
-- **Landlock on Linux** — cannot block connecting to a Unix socket, the daemon's included.
+- **Landlock on Linux** — restricts TCP ports only, so it cannot cut the whole network as a namespace does.
 - **A restricted token at Low integrity, or AppContainer, on Windows** — the first blocks neither reads nor
   the network, and leaves a Low label on the project; the second needs Windows 11 24H2 (Antigravity) and
   read grants on every toolchain directory.

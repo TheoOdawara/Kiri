@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/kiri-core", "crates/kiri-tui", "crates/kiri", "xtask"]
+members = ["crates/kiri-core", "crates/kiri-tui", "crates/kiri"]
 
 [workspace.package]
 version = "0.1.0"
@@ -9,7 +9,11 @@ rust-version = "1.99"
 license = "MIT"
 publish = false
 
+[workspace.lints.rust]
+unreachable_pub = "deny"
+
 [workspace.lints.clippy]
+self_named_module_files = "deny"
 undocumented_unsafe_blocks = "deny"
 
 [workspace.dependencies]
@@ -20,12 +24,10 @@ anyhow = "=1.0.104"
 clap = { version = "=4.6.7", features = ["derive"] }
 eventsource-stream = "=0.2.3"
 futures-util = "=0.3.34"
-libc = "=0.2.191"
 reqwest = { version = "=0.13.5", default-features = false, features = ["http2", "rustls", "stream", "system-proxy"] }
-serde = "=1.0.229"
+serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.154"
 thiserror = "=2.0.21"
-tokio = { version = "=1.54.1", features = ["io-std", "io-util", "macros", "net", "process", "rt-multi-thread", "sync", "time"] }
+tokio = { version = "=1.54.1", features = ["io-std", "io-util", "macros", "rt-multi-thread", "sync", "time"] }
 tracing = "=0.1.44"
 tracing-subscriber = { version = "=0.3.23", features = ["json"] }
-windows-sys = "=0.61.2"

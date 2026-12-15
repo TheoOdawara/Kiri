@@ -4,7 +4,7 @@ ISO/IEC 25010 characteristic: reliability.
 
 ## NFR-REL-01 — No crash on a runtime path {#nfr-rel-01}
 
-The system shall keep the daemon and every client running when a network, process, or file operation fails.
+The system shall keep Kiri running when a network, process, or file operation fails.
 
 | Attribute | Value |
 | --- | --- |

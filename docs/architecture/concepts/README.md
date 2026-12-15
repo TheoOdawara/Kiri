@@ -2,6 +2,6 @@
 
 | Concept | Cuts across |
 | --- | --- |
-| [Security](security.md) | permissions, sandbox, extensions, the transport |
+| [Security](security.md) | permissions, sandbox, extensions |
 | [Streaming](streaming.md) | provider, agent, the protocol, kiri-tui |
 | [Persistence](persistence.md) | session, extensions |

@@ -14,10 +14,11 @@ The system shall keep a running session alive when its terminal closes and let t
 | --- | --- |
 | Rationale | The daemon owns every session. A session with no running turn is not kept after the daemon exits until [FR-CNT-03](#fr-cnt-03) ships. "Running session" is defined in the [glossary](../glossary.md). |
 | Source | [ADR 0001](../../decisions/0001-architecture.md); review 2026-10-26 |
-| Priority | Must |
-| Status | approved |
-| Milestone | M1 |
+| Priority | Won't (this release) |
+| Status | retired |
+| Milestone | Later |
 | Since | v1.0.0 |
+| Retired | v4.0.0: the engine runs in each interface's process ([ADR 0003](../../decisions/0003-in-process-engine.md)); resuming a session, FR-CNT-03, replaces it (2026-12-14) |
 
 **Acceptance criteria:**
 
@@ -35,10 +36,11 @@ The system shall start the daemon when the first client needs it, with no action
 | --- | --- |
 | Rationale | One daemon per user, started by the first client. |
 | Source | [ADR 0001](../../decisions/0001-architecture.md) |
-| Priority | Must |
-| Status | approved |
-| Milestone | M1 |
+| Priority | Won't (this release) |
+| Status | retired |
+| Milestone | Later |
 | Since | v1.0.0 |
+| Retired | v4.0.0: there is no daemon ([ADR 0003](../../decisions/0003-in-process-engine.md)) (2026-12-14) |
 
 **Acceptance criteria:**
 
@@ -52,16 +54,17 @@ The system shall list a project's past sessions and resume the one the user pick
 
 | Attribute | Value |
 | --- | --- |
-| Rationale | Work spans days. |
-| Source | Author interview, 2026-09-30 |
-| Priority | Won't (this release) |
+| Rationale | Work spans days, and a closed terminal ends the process that runs the session ([ADR 0003](../../decisions/0003-in-process-engine.md)). Replaces FR-CNT-01. |
+| Source | Author interview, 2026-09-30; author decision, review 2026-12-14 |
+| Priority | Must |
 | Status | approved |
-| Milestone | Later |
+| Milestone | M1 |
 | Since | v1.0.0 |
 
 **Acceptance criteria:**
 
 - **FR-CNT-03.1** — Given a past session, when the user resumes it, then the conversation continues where it stopped.
+- **FR-CNT-03.2** — Given a session, when it is persisted, then Kiri does not store the environment variables of the terminal that ran it.
 
 ## FR-CNT-04 — Checkpoints and rewind {#fr-cnt-04}
 
@@ -150,7 +153,7 @@ The system shall let a session send a message to another session of the same use
 
 | Attribute | Value |
 | --- | --- |
-| Rationale | Wanted in the base of the architecture. |
+| Rationale | Parallel sessions coordinate without the user relaying messages between them. |
 | Source | [ADR 0001](../../decisions/0001-architecture.md) |
 | Priority | Won't (this release) |
 | Status | approved |
@@ -171,10 +174,11 @@ The system shall, when a client connects to a daemon of another version, replace
 | --- | --- |
 | Rationale | The daemon outlives the binary it was started from: every rebuild or update leaves an older daemon running. |
 | Source | Author decision, review 2026-10-26 |
-| Priority | Must |
-| Status | approved |
-| Milestone | M1 |
+| Priority | Won't (this release) |
+| Status | retired |
+| Milestone | Later |
 | Since | v2.0.0 |
+| Retired | v4.0.0: there is no daemon ([ADR 0003](../../decisions/0003-in-process-engine.md)) (2026-12-14) |
 
 **Acceptance criteria:**
 

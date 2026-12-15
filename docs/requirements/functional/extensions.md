@@ -88,7 +88,7 @@ The system shall let the agent dispatch a subagent that runs a scoped task in a 
 
 | Attribute | Value |
 | --- | --- |
-| Rationale | A subagent is a child session in the daemon. |
+| Rationale | A scoped task runs in a context of its own and returns only its result. |
 | Source | [ADR 0001](../../decisions/0001-architecture.md) |
 | Priority | Won't (this release) |
 | Status | approved |

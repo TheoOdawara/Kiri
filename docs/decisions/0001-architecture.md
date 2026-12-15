@@ -1,6 +1,7 @@
 # 0001. Architecture: daemon, ACP boundary, capability modules, data extensions
 
-- Status: accepted
+- Status: accepted; points 1, 2, and 8 superseded by [ADR 0003](0003-in-process-engine.md) on 2026-12-14; points 3
+  and 4 amended by [ADR 0004](0004-code-structure.md) on 2026-12-14
 - Date: 2026-09-30
 - Amended: 2026-10-27, the `sync` module is removed with FR-CNT-06 and 07 (SRS 3.0.0)
 - Amended: 2026-11-01, `kiri-core` gains the `protocol` module and two public entry points beside the protocol types

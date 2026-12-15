@@ -12,13 +12,13 @@ Epics are in dependency order.
 
 | Epic | Issue | Covers |
 | --- | --- | --- |
-| Streamed answers on the daemon | [#2](https://github.com/TheoOdawara/Kiri/issues/2) | FR-CNT-02, NFR-SEC-02, FR-AGT-02, FR-PRV-01, FR-PRV-10 |
-| Reattach | [#3](https://github.com/TheoOdawara/Kiri/issues/3) | FR-CNT-01.1, FR-CNT-01.2, FR-CNT-09, NFR-PERF-02 |
+| Streamed answers | [#2](https://github.com/TheoOdawara/Kiri/issues/2) | FR-AGT-02, FR-PRV-01, FR-PRV-10 |
+| Session resume | [#3](https://github.com/TheoOdawara/Kiri/issues/3) | FR-CNT-03 |
 | Branded inline interface | [#4](https://github.com/TheoOdawara/Kiri/issues/4) | FR-UI-01, FR-UI-06, FR-UI-07, NFR-PERF-01, NFR-INTR-01, NFR-INTR-02 |
 | Provider choice | [#5](https://github.com/TheoOdawara/Kiri/issues/5) | FR-PRV-02, FR-PRV-03, FR-PRV-04, FR-PRV-08, FR-PRV-09 |
 | Read-only agent loop | [#6](https://github.com/TheoOdawara/Kiri/issues/6) | FR-AGT-01, FR-AGT-03.1, FR-TOL-01, FR-TOL-02, NFR-SEC-01, BR-01 |
 | OS confinement | [#7](https://github.com/TheoOdawara/Kiri/issues/7) | FR-SAF-07 |
-| Side effects under approval | [#8](https://github.com/TheoOdawara/Kiri/issues/8) | FR-SAF-01, FR-SAF-02, FR-SAF-03, FR-SAF-04, FR-TOL-03 to FR-TOL-07, FR-AGT-03.2, FR-CNT-01.3 |
+| Side effects under approval | [#8](https://github.com/TheoOdawara/Kiri/issues/8) | FR-SAF-01, FR-SAF-02, FR-SAF-03, FR-SAF-04, FR-TOL-03 to FR-TOL-06, FR-AGT-03.2 |
 | Project trust | [#9](https://github.com/TheoOdawara/Kiri/issues/9) | FR-SAF-08, FR-AGT-04, BR-02 |
 | Long sessions | [#10](https://github.com/TheoOdawara/Kiri/issues/10) | FR-AGT-05, FR-AGT-06 |
 | Prompt editing | [#11](https://github.com/TheoOdawara/Kiri/issues/11) | FR-UI-08, FR-UI-09 |
@@ -26,8 +26,9 @@ Epics are in dependency order.
 
 Decided while splitting the milestone:
 
-- #2 comes first because a running session needs a real turn, and a turn needs the daemon and a client.
-  It ships a line-based client, which #4 replaces.
+- #2 comes first because every other epic needs a real turn. It ships a line-based client, which #4 replaces.
+- [ADR 0003](../decisions/0003-in-process-engine.md) removed the daemon after #2 shipped it. #2 keeps the
+  streamed answer, and #3 changes from reattaching to a running session to resuming a saved one.
 - NFR-FLEX-01 and NFR-REL-01 to 03 apply to every epic. Each spec carries them as constraints, and #12
   closes last, once it has verified them across the whole system.
 - CI on Windows, Linux, and macOS arrives with the first code task, so platform problems show up from the
@@ -42,7 +43,7 @@ Decided while splitting the milestone:
 
 ## Requirement coverage
 
-Every approved requirement of a planned milestone maps to exactly one epic. Two requirements split by criterion: FR-CNT-01.3 needs approvals and FR-AGT-03.2 needs the shell tool, so both belong to #8.
+Every approved requirement of a planned milestone maps to exactly one epic. One requirement splits by criterion: FR-AGT-03.2 needs the shell tool, so it belongs to #8.
 
 | Requirement | Epic | Milestone |
 | --- | --- | --- |
@@ -66,7 +67,6 @@ Every approved requirement of a planned milestone maps to exactly one epic. Two 
 | FR-TOL-04 | #8 | M1 |
 | FR-TOL-05 | #8 | M1 |
 | FR-TOL-06 | #8 | M1 |
-| FR-TOL-07 | #8 | M1 |
 | FR-SAF-01 | #8 | M1 |
 | FR-SAF-02 | #8 | M1 |
 | FR-SAF-03 | #8 | M1 |
@@ -78,18 +78,13 @@ Every approved requirement of a planned milestone maps to exactly one epic. Two 
 | FR-UI-07 | #4 | M1 |
 | FR-UI-08 | #11 | M1 |
 | FR-UI-09 | #11 | M1 |
-| FR-CNT-01.1, FR-CNT-01.2 | #3 | M1 |
-| FR-CNT-01.3 | #8 | M1 |
-| FR-CNT-02 | #2 | M1 |
-| FR-CNT-09 | #3 | M1 |
+| FR-CNT-03 | #3 | M1 |
 | NFR-FLEX-01 | #12 | M1 |
 | NFR-REL-01 | #12 | M1 |
 | NFR-REL-02 | #12 | M1 |
 | NFR-REL-03 | #12 | M1 |
 | NFR-PERF-01 | #4 | M1 |
-| NFR-PERF-02 | #3 | M1 |
 | NFR-SEC-01 | #6 | M1 |
-| NFR-SEC-02 | #2 | M1 |
 | NFR-INTR-01 | #4 | M1 |
 | NFR-INTR-02 | #4 | M1 |
 | BR-01 | #6 | M1 |

@@ -1,9 +1,9 @@
 # Architecture
 
-Kiri is a terminal coding agent: one engine, hosted by a per-user daemon, serves every front-end through
-one protocol. The map below is inferred from [ADR 0001](../decisions/0001-architecture.md) and the
-[requirements](../requirements/README.md). **Nothing is built yet**, so every Kiri element is drawn dashed
-and carries the milestone that builds it: `M1` or `Later`.
+Kiri is a terminal coding agent: one engine, `kiri-core`, runs inside each Kiri process and serves its
+interface. The map below follows [ADR 0001](../decisions/0001-architecture.md),
+[ADR 0003](../decisions/0003-in-process-engine.md), and the [requirements](../requirements/README.md). A Kiri
+element not built yet is drawn dashed, and each one carries the milestone that builds it: `M1` or `Later`.
 
 ## Quality goals
 
@@ -32,14 +32,16 @@ Constraints: [requirements overview](../requirements/overview.md#constraints).
 
 ## Solution strategy
 
-Each line is a decision of [ADR 0001](../decisions/0001-architecture.md).
+Each line is a decision of [ADR 0001](../decisions/0001-architecture.md) or
+[ADR 0003](../decisions/0003-in-process-engine.md).
 
-- **One daemon per user owns every session.** Front-ends are thin clients; there is no embedded mode.
-- **The boundary is ACP.** Clients send commands, the engine emits events, and Kiri-specific operations are
-  `_kiri/*` extension methods.
+- **The engine runs in each interface's process.** There is no daemon; a session is saved under `~/.kiri` and
+  resumed from there.
+- **The engine knows no front-end.** The interactive interface and `kiri -p` call it directly, and `kiri acp`
+  serves it to an IDE as ACP over stdio, with Kiri-specific operations as `_kiri/*` extension methods.
 - **Three crates.** `kiri-core`, `kiri-tui`, and `kiri`; the compiler enforces the boundaries.
 - **Modules by capability inside the engine.** They call each other directly; events exist only at the boundary.
-- **Extensions are data and child processes.** Third-party code never runs inside the daemon.
+- **Extensions are data and child processes.** Third-party code never runs inside a Kiri process.
 - **Claude Pro/Max is an agent backend.** Its loop drives; Kiri's tools, permissions, and sandbox execute.
 - **Persistence is text.** JSONL, TOML, and Markdown, readable and editable by the user.
 - **Dependencies are few and named.** [ADR 0002](../decisions/0002-stack.md) lists each one and what stays
