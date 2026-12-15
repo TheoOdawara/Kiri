@@ -8,6 +8,7 @@ use agent_client_protocol_schema::v1::{
 use serde::Serialize;
 use serde_json::Value;
 
+/// A line read from the client.
 pub(crate) enum Incoming {
     Request(Request<Value>),
     Notification {
@@ -17,6 +18,7 @@ pub(crate) enum Incoming {
     Malformed(Error),
 }
 
+/// Reads a line as a request, a notification, or a malformed message.
 pub(crate) fn decode(line: &[u8]) -> Incoming {
     let Ok(message) = serde_json::from_slice::<Value>(line) else {
         return Incoming::Malformed(Error::parse_error());
@@ -39,6 +41,7 @@ pub(crate) fn decode(line: &[u8]) -> Incoming {
     }
 }
 
+/// Answers `initialize` with protocol version 1 and Kiri's name and version.
 pub(crate) fn initialize(params: Value) -> Result<Value, Error> {
     serde_json::from_value::<InitializeRequest>(params).map_err(|_| Error::invalid_params())?;
     let response = InitializeResponse::new(ProtocolVersion::V1)
@@ -46,10 +49,12 @@ pub(crate) fn initialize(params: Value) -> Result<Value, Error> {
     serde_json::to_value(response).map_err(|_| Error::internal_error())
 }
 
+/// A response line, ending in a newline.
 pub(crate) fn response_line(id: RequestId, result: Result<Value, Error>) -> Vec<u8> {
     line_of(&JsonRpcMessage::wrap(Response::new(id, result)))
 }
 
+/// A notification line, ending in a newline.
 pub(crate) fn notification_line<P: Serialize>(method: &str, params: P) -> Vec<u8> {
     line_of(&JsonRpcMessage::wrap(Notification {
         method: method.into(),

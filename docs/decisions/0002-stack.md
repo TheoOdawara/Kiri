@@ -121,7 +121,7 @@ Harder, and accepted:
   a Mac cannot compile the Windows target without `cargo-xwin` and LLVM. Windows compiles only in CI, and a Windows
   error shows up after a push.
 - `wiremock` sends a whole body at once, so it cannot hold a stream or see a client close one. The tests that need
-  either use a small HTTP/1.1 server of our own in `crates/kiri/tests/answers/fake_endpoint.rs`.
+  either use a small HTTP/1.1 server of our own in `crates/kiri/tests/end_to_end/fake_endpoint.rs`.
 - `crossterm` releases slowly; Codex carries four fixes in a fork. The TUI spec checks those cases.
 - Without a code signature, a macOS update can ask once for Keychain access, and Smart App Control can
   block `kiri.exe` on Windows. Both wait on the Distribution spikes.

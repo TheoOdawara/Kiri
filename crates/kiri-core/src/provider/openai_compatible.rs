@@ -1,3 +1,5 @@
+//! The OpenAI-compatible provider: Chat Completions with SSE streaming.
+
 use std::collections::VecDeque;
 use std::time::Duration;
 
@@ -20,6 +22,7 @@ const ENDPOINT_TEXT_CHARS: usize = 500;
 const ERROR_BODY_BYTES: usize = 64 * 1024;
 const KEY_MASK: &str = "***";
 
+/// Why a request or its stream failed; the message is the user's.
 #[derive(Debug, Error, PartialEq)]
 pub(crate) enum ProviderError {
     #[error("The endpoint rejected the API key (HTTP {0}).")]
@@ -43,6 +46,7 @@ pub(crate) enum ProviderError {
 }
 
 impl ProviderError {
+    /// The failure's name and HTTP status, for a log line with no content.
     pub(crate) fn log_fields(&self) -> (&'static str, Option<u16>) {
         match self {
             Self::KeyRejected(status) => ("key rejected", Some(*status)),
@@ -58,6 +62,7 @@ impl ProviderError {
     }
 }
 
+/// How a reply ended.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum ReplyEnd {
     Complete,
@@ -65,6 +70,7 @@ pub(crate) enum ReplyEnd {
     Refused,
 }
 
+/// One piece of a streamed reply.
 #[derive(Debug, PartialEq)]
 pub(crate) enum ProviderEvent {
     Reasoning(String),
@@ -77,6 +83,7 @@ pub(crate) enum ProviderEvent {
     },
 }
 
+/// A Chat Completions endpoint, with its key, model, and request parameters.
 pub(crate) struct OpenAiCompatible {
     client: Client,
     url: String,
@@ -90,6 +97,7 @@ pub(crate) struct OpenAiCompatible {
 }
 
 impl OpenAiCompatible {
+    /// A provider with the default connect and idle timeouts.
     pub(crate) fn new(config: Config) -> Result<Self, ConfigError> {
         Self::with_timeouts(config, CONNECT_TIMEOUT, IDLE_TIMEOUT)
     }
@@ -139,6 +147,7 @@ impl OpenAiCompatible {
         Value::Object(body)
     }
 
+    /// Sends the conversation and returns the streamed reply.
     pub(crate) async fn send(&self, messages: &[Message]) -> Result<Reply, ProviderError> {
         let body = self.request_body(messages);
         let response = self
@@ -251,6 +260,7 @@ fn clean(text: &str, api_key: &str) -> String {
         .collect()
 }
 
+/// A reply being streamed.
 pub(crate) struct Reply {
     events: BoxStream<'static, Result<Event, EventStreamError<reqwest::Error>>>,
     pending: VecDeque<ProviderEvent>,
@@ -260,6 +270,7 @@ pub(crate) struct Reply {
 }
 
 impl Reply {
+    /// The reply's next event, or `None` once it ended.
     pub(crate) async fn next_event(&mut self) -> Result<Option<ProviderEvent>, ProviderError> {
         loop {
             if let Some(event) = self.pending.pop_front() {
@@ -289,6 +300,7 @@ impl Reply {
         }
     }
 
+    /// How the reply ended, once `next_event` returned `None`.
     pub(crate) fn end(&self) -> ReplyEnd {
         self.end.unwrap_or(ReplyEnd::Complete)
     }

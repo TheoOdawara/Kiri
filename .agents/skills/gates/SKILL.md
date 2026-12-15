@@ -23,7 +23,7 @@ lint, on Linux only, because the result does not depend on the system.
 
 ## Real-clock timeouts
 
-`cargo test -p kiri --test answers --locked -- --ignored` waits out the 60-second idle timeout, and keeps a turn
+`cargo test -p kiri --test end_to_end --locked -- --ignored` waits out the 60-second idle timeout, and keeps a turn
 alive past it with SSE comments. It takes about 2 minutes, so it is a job in CI on the three systems and not a local
 gate. Run it by hand after changing a timeout.
 

@@ -8,6 +8,10 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
+use crate::fake_endpoint::Part;
+
+pub const NO_TOOLS_YET: &str = "Kiri has no tools yet, so this call did not run.\n";
+
 static NEXT_HOME: AtomicU32 = AtomicU32::new(0);
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -239,4 +243,49 @@ impl Client {
             String::from_utf8(output.stderr).unwrap(),
         )
     }
+}
+
+pub fn text_prompt(session: &str, text: &str) -> Value {
+    json!({"sessionId": session, "prompt": [{"type": "text", "text": text}]})
+}
+
+pub fn tool_call_start(id: &str, name: &str, arguments: &str) -> Part {
+    Part::Delta(json!({"tool_calls": [{
+        "index": 0,
+        "id": id,
+        "type": "function",
+        "function": {"name": name, "arguments": arguments},
+    }]}))
+}
+
+pub fn tool_call_arguments(arguments: &str) -> Part {
+    Part::Delta(json!({"tool_calls": [{"index": 0, "function": {"arguments": arguments}}]}))
+}
+
+pub fn updates_until_answer(client: &mut RawClient, id: i64) -> (Vec<Value>, Value) {
+    let mut updates = Vec::new();
+    loop {
+        let message = client
+            .read()
+            .expect("the connection closed before the answer");
+        if message["id"] == id {
+            return (updates, message);
+        }
+        updates.push(message["params"]["update"].clone());
+    }
+}
+
+pub fn chunk_texts(updates: &[Value], kind: &str) -> Vec<String> {
+    updates
+        .iter()
+        .filter(|update| update["sessionUpdate"] == kind)
+        .map(|update| update["content"]["text"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+pub fn error_of(answer: &Value) -> (i64, &str) {
+    (
+        answer["error"]["code"].as_i64().unwrap(),
+        answer["error"]["message"].as_str().unwrap(),
+    )
 }

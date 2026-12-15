@@ -1,3 +1,5 @@
+//! The provider's configuration, read from the `KIRI_*` environment variables.
+
 use std::path::PathBuf;
 
 use reqwest::Url;
@@ -18,10 +20,12 @@ const MODEL_LIMIT: usize = 256;
 const REQUEST_PARAMS_LIMIT: usize = 65536;
 const RESERVED_BODY_KEYS: [&str; 3] = ["model", "messages", "stream"];
 
+/// The user's home directory, where `~/.kiri` lives.
 pub(crate) fn home_directory() -> Option<PathBuf> {
     std::env::home_dir()
 }
 
+/// The provider's configuration, validated.
 pub(crate) struct Config {
     pub(crate) base_url: String,
     pub(crate) api_key: String,
@@ -30,40 +34,53 @@ pub(crate) struct Config {
     pub(crate) replays_reasoning: bool,
 }
 
+/// Why the environment does not configure a provider; the message is the user's.
 #[derive(Debug, Error, PartialEq)]
 pub enum ConfigError {
+    /// A required variable is unset or empty.
     #[error("Set KIRI_BASE_URL, KIRI_API_KEY, and KIRI_MODEL before opening Kiri. Missing: {0}.")]
     Missing(String),
+    /// A variable is over its byte limit.
     #[error("{name} is longer than {limit} bytes.")]
     TooLong { name: &'static str, limit: usize },
+    /// The base URL is not http or https.
     #[error("KIRI_BASE_URL must be an http or https URL.")]
     InvalidBaseUrl,
+    /// The pass-through parameters are not a JSON object.
     #[error("KIRI_REQUEST_PARAMS must be a JSON object.")]
     InvalidRequestParams,
+    /// The pass-through parameters set a key Kiri sets.
     #[error("KIRI_REQUEST_PARAMS cannot set {0}, because Kiri sets it.")]
     ReservedRequestParam(&'static str),
+    /// The thinking switch is neither on nor off.
     #[error("KIRI_THINKING must be on or off.")]
     InvalidThinking,
+    /// A catalog setting is set for a model outside the catalog.
     #[error(
         "{0} is not in Kiri's catalog, so KIRI_REASONING_EFFORT and KIRI_THINKING do not apply. Use KIRI_REQUEST_PARAMS."
     )]
     NotInCatalog(String),
+    /// The model does not accept this effort.
     #[error("{model} accepts these KIRI_REASONING_EFFORT values: {accepted}. Got: {got}.")]
     UnacceptedEffort {
         model: String,
         accepted: String,
         got: String,
     },
+    /// The model has no effort setting.
     #[error(
         "{0} has no reasoning effort setting in Kiri. Unset KIRI_REASONING_EFFORT, or use KIRI_REQUEST_PARAMS."
     )]
     NoEffortSetting(String),
+    /// The model has no thinking switch.
     #[error("{0} has no thinking switch in Kiri. Unset KIRI_THINKING, or use KIRI_REQUEST_PARAMS.")]
     NoThinkingSwitch(String),
+    /// The HTTP client could not be built.
     #[error("Kiri could not set up its HTTP client: {0}")]
     HttpClient(String),
 }
 
+/// Reads and validates the `KIRI_*` variables.
 pub(crate) fn read() -> Result<Config, ConfigError> {
     validate(|name| std::env::var(name).ok())
 }
@@ -119,7 +136,7 @@ fn validate(lookup: impl Fn(&str) -> Option<String>) -> Result<Config, ConfigErr
         None => None,
     };
     let (mut request_params, replays_reasoning) =
-        catalog_settings(model, lookup(REASONING_EFFORT), thinking)?;
+        catalog::settings(model, lookup(REASONING_EFFORT), thinking)?;
     request_params.extend(pass_through);
     Ok(Config {
         base_url: base_url.clone(),
@@ -128,41 +145,6 @@ fn validate(lookup: impl Fn(&str) -> Option<String>) -> Result<Config, ConfigErr
         request_params,
         replays_reasoning,
     })
-}
-
-fn catalog_settings(
-    model: &str,
-    effort: Option<String>,
-    thinking: Option<bool>,
-) -> Result<(Map<String, Value>, bool), ConfigError> {
-    let Some(entry) = catalog::find(model) else {
-        if effort.is_some() || thinking.is_some() {
-            return Err(ConfigError::NotInCatalog(model.to_owned()));
-        }
-        return Ok((Map::new(), false));
-    };
-    let mut settings = Map::new();
-    if let Some(effort) = effort {
-        if entry.efforts.is_empty() {
-            return Err(ConfigError::NoEffortSetting(model.to_owned()));
-        }
-        if !entry.efforts.contains(&effort.as_str()) {
-            return Err(ConfigError::UnacceptedEffort {
-                model: model.to_owned(),
-                accepted: entry.efforts.join(", "),
-                got: effort,
-            });
-        }
-        settings.insert(catalog::EFFORT_KEY.to_owned(), Value::String(effort));
-    }
-    if let Some(enabled) = thinking {
-        let Some(format) = entry.thinking else {
-            return Err(ConfigError::NoThinkingSwitch(model.to_owned()));
-        };
-        let (key, value) = format.body_entry(enabled);
-        settings.insert(key.to_owned(), value);
-    }
-    Ok((settings, entry.replays_reasoning))
 }
 
 #[cfg(test)]

@@ -11,8 +11,8 @@ const NO_TOOLS_YET: &str = "Kiri has no tools yet, so this call did not run.\n";
 const OUTPUT_LIMIT: &str = "The model reached its output limit.\n";
 const REFUSED: &str = "The model refused to answer.\n";
 
-// shortcut: a plain line client with no input during a turn, #4 replaces it with the inline interface.
 /// Reads prompts from stdin until it closes, running each as a turn of one session.
+// shortcut: a plain line client with no input during a turn, until the inline interface replaces it.
 pub async fn run(engine: Engine) -> Result<()> {
     let session = engine.new_session();
     let mut stdout = tokio::io::stdout();

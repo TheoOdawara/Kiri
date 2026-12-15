@@ -80,8 +80,10 @@ impl Engine {
 /// Why a prompt did not start a turn.
 #[derive(Debug, Error, PartialEq)]
 pub enum PromptError {
+    /// The prompt holds only whitespace.
     #[error("The prompt is empty.")]
     Empty,
+    /// The session's previous turn has not ended.
     #[error("A turn is already running in this session.")]
     TurnRunning,
 }
@@ -139,8 +141,11 @@ impl Session {
 
 /// What a turn reports, in order; `Ended` or `Failed` comes last.
 pub enum TurnEvent {
+    /// Text, reasoning, or a tool call, as an ACP session update.
     Update(Box<SessionUpdate>),
+    /// The turn ended for this reason.
     Ended(StopReason),
+    /// The turn failed; the message is the user's.
     Failed(String),
 }
 

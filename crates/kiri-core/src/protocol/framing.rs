@@ -6,6 +6,7 @@ use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt};
 
 const MAX_LINE_BYTES: u64 = 16 * 1024 * 1024;
 
+/// Reads a line without its newline, `None` at the end, or an error past 16 MiB.
 pub(crate) async fn read_line<R: AsyncBufRead + Unpin>(
     reader: &mut R,
 ) -> io::Result<Option<Vec<u8>>> {

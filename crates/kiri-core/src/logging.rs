@@ -12,8 +12,10 @@ const LOG_ROTATION_BYTES: u64 = 10 * 1024 * 1024;
 /// Why the log could not start.
 #[derive(Debug, Error)]
 pub enum LoggingError {
+    /// The home directory is unset or empty.
     #[error("Kiri cannot find your home directory.")]
     NoHome,
+    /// `~/.kiri` could not be created or restricted to its owner.
     #[error("Could not secure {}: {cause}", path.display())]
     Insecure { path: PathBuf, cause: io::Error },
 }
